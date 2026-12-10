@@ -774,7 +774,12 @@ public:
      * @return 実際に移動できたら true
      */
     static bool copyFile(const tjs_char *from, const tjs_char *to) {
-        ttstr fromFile(TVPGetLocallyAccessibleName(TVPGetPlacedPath(from)));
+        // A missing source is reported as a failed copy (false), not as a
+        // "Not supported media type" exception from the empty placed path.
+        const ttstr placed(TVPGetPlacedPath(from));
+        if(placed.IsEmpty())
+            return false;
+        ttstr fromFile(TVPGetLocallyAccessibleName(placed));
         ttstr toFile(TVPGetLocallyAccessibleName(TVPNormalizeStorageName(to)));
         return _copyFile(fromFile, toFile);
     }
@@ -801,7 +806,10 @@ public:
      */
     static bool copyFileNoNormalize(const tjs_char *from, const tjs_char *to,
                                     bool failIfExist) {
-        ttstr fromFile(TVPGetLocallyAccessibleName(TVPGetPlacedPath(from)));
+        const ttstr placed(TVPGetPlacedPath(from));
+        if(placed.IsEmpty())
+            return false;
+        ttstr fromFile(TVPGetLocallyAccessibleName(placed));
         ttstr toFile(to);
         if(toFile.length()) {
             // ※指定次第で例外を発生させるためTVPGetLocallyAccessibleNameは使わない
