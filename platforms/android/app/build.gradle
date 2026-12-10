@@ -33,6 +33,10 @@ android {
             dimension 'game'
             applicationId 'org.github.krkr2.fha'
         }
+        marco {
+            dimension 'game'
+            applicationId 'org.github.krkr2.marco'
+        }
     }
 
     defaultConfig {
@@ -121,6 +125,9 @@ android {
         }
         fha {
             res.srcDirs = ['res-fha']
+        }
+        marco {
+            res.srcDirs = ['res-marco']
         }
 
     }

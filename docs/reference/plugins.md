@@ -4,7 +4,7 @@
 
 | DLL name               | Source or binary location                                                                               |
 |:-----------------------|:--------------------------------------------------------------------------------------------------------|
-| AlphaMovie.dll         | http://kaede-software.com/krlm/plugin/alphamovie.zip                                                    |
+| AlphaMovie.dll         | https://github.com/wamsoft/AlphaMovie（内建，见下文）                                                    |
 | DrawDeviceD3D.dll      | https://github.com/krkrz/krkr2/tree/master/kirikiri2/trunk/kirikiri2/src/plugins/win32/drawdeviceD3D    |
 | DrawDeviceD3DZ.dll     | https://github.com/krkrz/krkrz/tree/last_hodgepodge_repository/src/plugins/win32/drawdeviceD3D          |
 | ExtKAGParser.dll       | http://keepcreating.g2.xrea.com/krkrplugins/ExtKAGParser/ExtKAGParser-0143.zip                          |
@@ -15,7 +15,7 @@
 | LayerExImage.dll       | https://github.com/wtnbgo/layerExImage                                                                  |
 | LayerExSave.dll        | https://github.com/wtnbgo/layerExSave                                                                   |
 | PSBFile.dll            | M2 Inc. PSB Library                                                                                     |
-| PackinOne.dll          | nan                                                                                                     |
+| PackinOne.dll          | wamsoft，闭源；内建别名，见下文                                                                          |
 | TextRender.dll         | nan                                                                                                     |
 | addFont.dll            | https://github.com/wtnbgo/addFont                                                                       |
 | csvParser.dll          | https://github.com/wtnbgo/csvParser                                                                     |
@@ -77,3 +77,46 @@ sleft, stop, swidth, sheight, clear=void)`，只覆盖这个方法，不宣称�
 运行 `tools/game-smoke/layer_alpha.py` 的合成像素测试（需要显示服务）。
 覆盖透明度端点、部分透明、clip、clear、负坐标、源边界、极值坐标、重叠/共享、
 预乘颜色、错误参数与修改标志。真实游戏验收另记于活动 note。
+
+## PackinOne.dll 别名
+
+wamsoft 的 `PackinOne.dll` 把多个插件打包在一个 DLL 里（addFont、csvParser、fstat、
+layerExBTOA、layerExImage、layerExRaster、process、proxyfs、savestruct、scriptsEx、
+shrinkCopy、systemEx、tjsDataPack、tlgSliceLoader）。`ncbAutoRegister::LoadModule`
+把 `packinone.dll` 映射为已内建的成员模块（addFont、csvParser、fstat、layerExBTOA、
+layerExImage、saveStruct、scriptsEx、tjsDataPack）；process、proxyfs、shrinkCopy、
+systemEx、layerExRaster、tlgSliceLoader 未实现。游戏脚本多以 `typeof` 判断这些功能。
+
+## layerExBTOA 的其余方法
+
+同文件另外提供 `fillAlpha()`（clip 内 alpha 置 255）、`copyRightBlueToLeftAlpha()`、
+`copyBottomBlueToTopAlpha()`、`copyAlphaToProvince(threshold=-1, matched=1, otherwise=0)`，
+行为按 wamsoft/layerExBTOA Main.cpp，改用原生 Layer 接口，clip 与图像边界取交集。
+`overwrapRect`、`fillByProvince`、`fillToProvince` 未实现。
+
+## tjsDataPack（Scripts.loadDataPack）
+
+`cpp/plugins/tjsDataPack.cpp` 内建 `Scripts.loadDataPack(storage, options=void)`，
+读取 wamsoft 的 data pack 格式（`TJS/4s0`，PackinOne 的 tjsDataPack 模块；KAGEX 的
+`.pbd` 立绘图层信息即此格式）。格式没有公开资料，由反汇编原 DLL 得到：16 字节头
+（魔数、压缩字符、版本、salt、加密种类、IV 长度），ChaCha 变体流加密（密钥为以 salt
+为键的 BLAKE2s(IV)，nonce 为 XXH32），LZ4 分块（u16 长度 + 块，共享历史），之后是
+带校验字节的 TJS 值序列化。没有外部密钥。只实现读取；`saveDataPack`、
+`makeDataPackDigest`、`makeDataPackThumb` 未实现，游戏在其缺失时使用自身存档格式。
+
+## AlphaMovie
+
+`cpp/plugins/AlphaMovie.cpp` 原样引入 [wamsoft/AlphaMovie](https://github.com/wamsoft/AlphaMovie/tree/0a910880af86800b5c6efa09bc82582ca1c06f2a)
+（T.Imoto，许可遵循吉里吉里本体），只加了来源说明和 `NCB_MODULE_NAME`。播放 `.amv`
+（`AJPM`）带 alpha 动画。
+
+## getLangName
+
+`cpp/plugins/getLangName.cpp` 提供 `System.getCurrentUILangName()`，返回平台语言
+（`TVPGetCurrentLanguage()`，下划线换成连字符，如 `en-us`）。
+
+## win32dialog
+
+内建的 `WIN32Dialog` 脚本类除 `messageBox` 外，还提供 `Header`、`Items`、`Bitmap`
+子类与空的构造、`open()`（返回 2，即 IDCANCEL）、`close()`，使 wamsoft 的
+`win32dialog.tjs` 与 k2compat 能载入；对话框本身不会显示。

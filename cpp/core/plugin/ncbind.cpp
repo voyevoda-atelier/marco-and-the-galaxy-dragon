@@ -12,6 +12,20 @@ std::map<ttstr, ncbAutoRegister::INTERNAL_PLUGIN_LISTS > ncbAutoRegister::_inter
 bool ncbAutoRegister::LoadModule(const ttstr &_name)
 {
 	ttstr name = _name.AsLowerCase();
+	// wamsoft's PackinOne.dll bundles several plugins in one file; load the
+	// built-in modules it is known to contain (those krkr2 implements).
+	if (name == TJS_W("packinone.dll")) {
+		static const tjs_char *const members[] = {
+			TJS_W("addfont.dll"), TJS_W("csvparser.dll"), TJS_W("fstat.dll"),
+			TJS_W("layerexbtoa.dll"), TJS_W("layereximage.dll"),
+			TJS_W("savestruct.dll"), TJS_W("scriptsex.dll"),
+			TJS_W("tjsdatapack.dll"),
+		};
+		for (const tjs_char *member : members)
+			LoadModule(member);
+		TVPRegisteredPlugins.insert(name);
+		return true;
+	}
 	// already load
     if (TVPRegisteredPlugins.find(name) != TVPRegisteredPlugins.end())
 		return true;

@@ -19,16 +19,16 @@
 #include "EnvironFileBackendInit.h"
 #include "EngineArchiveInit.h"
 #include "DialogBackend.h"
+#include "SysInitIntf.h"
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) ||                               \
     (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) ||                                 \
     (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
 #include "launch/DesktopLaunch.h"
 #endif
 
-// Shared-storage folder of the game this build is dedicated to. It is chosen
-// from the Android package name (the process name), so that one native
-// library serves every game flavour of the app.
-[[maybe_unused]] static std::string DedicatedGameFolder() {
+// Android package name (the process name): one native library serves every
+// game flavour of the app, and picks the game from it.
+[[maybe_unused]] static std::string DedicatedPackageName() {
     std::string package;
     if(FILE *f = fopen("/proc/self/cmdline", "rb")) {
         char buf[256];
@@ -37,16 +37,46 @@
         buf[n] = 0;
         package = buf; // NUL-terminated: the process name
     }
-    const auto endsWith = [&package](const std::string &suffix) {
-        return package.size() >= suffix.size() &&
-            package.compare(package.size() - suffix.size(), suffix.size(),
-                            suffix) == 0;
-    };
-    if(endsWith(".mahoyo"))
+    return package;
+}
+
+[[maybe_unused]] static bool PackageEndsWith(const std::string &suffix) {
+    const std::string package = DedicatedPackageName();
+    return package.size() >= suffix.size() &&
+        package.compare(package.size() - suffix.size(), suffix.size(),
+                        suffix) == 0;
+}
+
+// Shared-storage folder of the game this build is dedicated to.
+[[maybe_unused]] static std::string DedicatedGameFolder() {
+    if(PackageEndsWith(".mahoyo"))
         return "Mahoyo";
-    if(endsWith(".fha"))
+    if(PackageEndsWith(".fha"))
         return "FateHollowAtaraxia";
+    if(PackageEndsWith(".marco"))
+        return "MarcoGalaxyDragon";
     return "FateStayNight";
+}
+
+// Kirikiri Z executables carry default options in a text resource, which
+// krkr2 does not read (there is no executable on Android). Dedicated builds
+// supply the equivalent here; the Steam option is left out on purpose.
+[[maybe_unused]] static void ApplyDedicatedGameOptions() {
+    if(PackageEndsWith(".marco")) {
+        static const struct {
+            const tjs_char *name, *value;
+        } options[] = {
+            { TJS_W("-readencoding"), TJS_W("Shift_JIS") },
+            { TJS_W("-debugwin"), TJS_W("no") },
+            { TJS_W("-hkupdaterect"), TJS_W("") },
+            { TJS_W("-wsrecreate"), TJS_W("yes") },
+            { TJS_W("-ghcompact"), TJS_W("yes") },
+            { TJS_W("-bitmapallocator"), TJS_W("separateheap") },
+            { TJS_W("-bitmapheapsize"), TJS_W("0") },
+        };
+        for(const auto &option : options)
+            TVPSetCommandLine(option.name, option.value);
+    }
 }
 
 static cocos2d::Size designResolutionSize(960, 640);
@@ -158,6 +188,7 @@ bool TVPAppDelegate::applicationDidFinishLaunching() {
                 TVPMainScene::GetInstance()->startupFrom(target);
             } else {
 #else
+            ApplyDedicatedGameOptions();
             const bool startupHandled = TVPCheckStartupArg();
             // Dedicated-game build: start the game directly instead of
             // showing the file selector when it is found in one of two

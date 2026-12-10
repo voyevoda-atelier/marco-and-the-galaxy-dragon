@@ -18,7 +18,7 @@ namespace {
                reinterpret_cast<iTJSNativeInstance **>(&layer))) ||
            !layer || !layer->GetHasImage())
             TVPThrowExceptionMessage(
-                TJS_W("clipAlphaRect requires a Layer with an image"));
+                TJS_W("layerExBTOA requires a Layer with an image"));
         return layer;
     }
 
@@ -134,6 +134,161 @@ namespace {
                      static_cast<tjs_int>(drawBottom) + dest->GetImageTop()));
         return TJS_S_OK;
     }
+
+    // The functions below follow wamsoft/layerExBTOA Main.cpp (copyRightBlue
+    // ToLeftAlpha, copyBottomBlueToTopAlpha, fillAlpha, copyAlphaToProvince),
+    // rewritten on the native Layer API. The clip rectangle is intersected
+    // with the image, which the original assumes.
+    struct ClipArea {
+        tjs_int left, top, right, bottom;
+        bool Empty() const { return left >= right || top >= bottom; }
+    };
+
+    ClipArea ImageClip(tTJSNI_Layer *layer) {
+        ClipArea area;
+        area.left = std::max<tjs_int>(0, layer->GetClipLeft());
+        area.top = std::max<tjs_int>(0, layer->GetClipTop());
+        area.right = std::min<tjs_int>(
+            layer->GetImageWidth(), layer->GetClipLeft() + layer->GetClipWidth());
+        area.bottom = std::min<tjs_int>(layer->GetImageHeight(),
+                                        layer->GetClipTop() +
+                                            layer->GetClipHeight());
+        return area;
+    }
+
+    void UpdateArea(tTJSNI_Layer *layer, tjs_int left, tjs_int top,
+                    tjs_int right, tjs_int bottom) {
+        layer->Update(tTVPRect(left + layer->GetImageLeft(),
+                               top + layer->GetImageTop(),
+                               right + layer->GetImageLeft(),
+                               bottom + layer->GetImageTop()));
+    }
+
+    tjs_uint8 *WritablePixels(tTJSNI_Layer *layer) {
+        auto *pixels =
+            static_cast<tjs_uint8 *>(layer->GetMainImagePixelBufferForWrite());
+        if(!pixels)
+            TVPThrowExceptionMessage(TJS_W("Layer image is not writable"));
+        return pixels;
+    }
+
+    // Layer.fillAlpha(): set alpha to 255 inside the clip rectangle.
+    tjs_error FillAlpha(tTJSVariant *, tjs_int, tTJSVariant **,
+                        iTJSDispatch2 *object) {
+        auto *layer = RequireLayer(object);
+        const auto area = ImageClip(layer);
+        if(area.Empty())
+            return TJS_S_OK;
+        auto *pixels = WritablePixels(layer);
+        const auto pitch = layer->GetMainImagePixelBufferPitch();
+        for(auto y = area.top; y < area.bottom; ++y) {
+            auto *row = reinterpret_cast<tjs_uint32 *>(
+                pixels + static_cast<ptrdiff_t>(y) * pitch);
+            for(auto x = area.left; x < area.right; ++x)
+                row[x] |= 0xff000000u;
+        }
+        UpdateArea(layer, area.left, area.top, area.right, area.bottom);
+        return TJS_S_OK;
+    }
+
+    // Copy the blue channel of the right (or bottom) half of the image into
+    // the alpha channel of the left (or top) half.
+    tjs_error CopyBlueToAlpha(iTJSDispatch2 *object, bool horizontal) {
+        auto *layer = RequireLayer(object);
+        tjs_int width = layer->GetImageWidth();
+        tjs_int height = layer->GetImageHeight();
+        if(horizontal)
+            width /= 2;
+        else
+            height /= 2;
+        auto *pixels = WritablePixels(layer);
+        const auto pitch = layer->GetMainImagePixelBufferPitch();
+        for(tjs_int y = 0; y < height; ++y) {
+            auto *row = reinterpret_cast<tjs_uint32 *>(
+                pixels + static_cast<ptrdiff_t>(y) * pitch);
+            const auto *src = horizontal
+                ? row + width
+                : reinterpret_cast<const tjs_uint32 *>(
+                      pixels + static_cast<ptrdiff_t>(y + height) * pitch);
+            for(tjs_int x = 0; x < width; ++x)
+                row[x] = (row[x] & 0xffffff) | ((src[x] & 0xff) << 24);
+        }
+        UpdateArea(layer, 0, 0, width, height);
+        return TJS_S_OK;
+    }
+
+    tjs_error CopyRightBlueToLeftAlpha(tTJSVariant *, tjs_int, tTJSVariant **,
+                                       iTJSDispatch2 *object) {
+        return CopyBlueToAlpha(object, true);
+    }
+
+    tjs_error CopyBottomBlueToTopAlpha(tTJSVariant *, tjs_int, tTJSVariant **,
+                                       iTJSDispatch2 *object) {
+        return CopyBlueToAlpha(object, false);
+    }
+
+    // Layer.copyAlphaToProvince(threshold = -1, matched = 1, otherwise = 0)
+    tjs_error CopyAlphaToProvince(tTJSVariant *, tjs_int count,
+                                  tTJSVariant **args, iTJSDispatch2 *object) {
+        const auto param = [count, args](int i, tjs_int64 fallback) {
+            return count > i && args[i]->Type() != tvtVoid
+                ? args[i]->AsInteger()
+                : fallback;
+        };
+        const auto threshold = param(0, -1);
+        const auto matched = param(1, 1);
+        const auto otherwise = param(2, 0);
+        const auto valid = [](tjs_int64 v) { return v >= 0 && v < 256; };
+        int mode = 0; // copy alpha as is
+        if(valid(threshold)) {
+            if(!valid(matched) && !valid(otherwise))
+                return TJS_S_OK;
+            mode = valid(matched) && valid(otherwise) ? 1
+                : valid(matched)                       ? 3
+                                                       : 4;
+        } else if(threshold >= 256) {
+            if(!valid(otherwise))
+                return TJS_S_OK;
+            mode = 2;
+        }
+        auto *layer = RequireLayer(object);
+        const auto area = ImageClip(layer);
+        if(area.Empty())
+            return TJS_S_OK;
+        const auto *src = static_cast<const tjs_uint8 *>(
+            layer->GetMainImagePixelBuffer());
+        auto *dst = static_cast<tjs_uint8 *>(
+            layer->GetProvinceImagePixelBufferForWrite());
+        if(!src || !dst)
+            TVPThrowExceptionMessage(
+                TJS_W("copyAlphaToProvince needs image and province buffers"));
+        const auto spitch = layer->GetMainImagePixelBufferPitch();
+        const auto dpitch = layer->GetProvinceImagePixelBufferPitch();
+        const auto th = static_cast<tjs_uint32>(threshold);
+        const auto on = static_cast<tjs_uint8>(matched);
+        const auto off = static_cast<tjs_uint8>(otherwise);
+        for(auto y = area.top; y < area.bottom; ++y) {
+            const auto *srow = reinterpret_cast<const tjs_uint32 *>(
+                src + static_cast<ptrdiff_t>(y) * spitch);
+            auto *drow = dst + static_cast<ptrdiff_t>(y) * dpitch;
+            for(auto x = area.left; x < area.right; ++x) {
+                const tjs_uint32 a = srow[x] >> 24;
+                switch(mode) {
+                    case 0: drow[x] = static_cast<tjs_uint8>(a); break;
+                    case 1: drow[x] = a >= th ? on : off; break;
+                    case 2: drow[x] = off; break;
+                    case 3: if(a >= th) drow[x] = on; break;
+                    case 4: if(a < th) drow[x] = off; break;
+                }
+            }
+        }
+        UpdateArea(layer, area.left, area.top, area.right, area.bottom);
+        return TJS_S_OK;
+    }
 } // namespace
 
 NCB_ATTACH_FUNCTION(clipAlphaRect, Layer, ClipAlphaRect);
+NCB_ATTACH_FUNCTION(fillAlpha, Layer, FillAlpha);
+NCB_ATTACH_FUNCTION(copyRightBlueToLeftAlpha, Layer, CopyRightBlueToLeftAlpha);
+NCB_ATTACH_FUNCTION(copyBottomBlueToTopAlpha, Layer, CopyBottomBlueToTopAlpha);
+NCB_ATTACH_FUNCTION(copyAlphaToProvince, Layer, CopyAlphaToProvince);

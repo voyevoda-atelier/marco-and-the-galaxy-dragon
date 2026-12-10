@@ -1031,8 +1031,29 @@ bool CDVDDemuxFFmpeg::SeekTime(int time, bool backwords, double *startpts) {
     int ret;
     {
         CSingleLock lock(m_critSection);
-        ret = av_seek_frame(m_pFormatContext, -1, seek_pts,
-                            backwords ? AVSEEK_FLAG_BACKWARD : 0);
+        // FFmpeg 3.3's ff_seek_frame_binary (used by ASF/WMV) reads an
+        // index entry at -1, then uninitialised positions, when a forward
+        // seek targets a time past the last index entry: it crashes. Seeking
+        // beyond the duration goes straight to end of file; between the last
+        // index entry and the end, seek backward to that entry instead.
+        const int defaultStream = av_find_default_stream_index(m_pFormatContext);
+        const AVStream *st = defaultStream >= 0
+            ? m_pFormatContext->streams[defaultStream]
+            : nullptr;
+        if(m_pFormatContext->duration > 0 &&
+           seek_pts >= m_pFormatContext->duration) {
+            ret = -1;
+        } else {
+            if(!backwords && st && st->nb_index_entries > 0) {
+                const int64_t last = av_rescale_q(
+                    st->index_entries[st->nb_index_entries - 1].timestamp,
+                    st->time_base, AVRational{ 1, AV_TIME_BASE });
+                if(seek_pts > last)
+                    backwords = true;
+            }
+            ret = av_seek_frame(m_pFormatContext, -1, seek_pts,
+                                backwords ? AVSEEK_FLAG_BACKWARD : 0);
+        }
 
         // demuxer can return failure, if seeking behind eof
         if(ret < 0 && m_pFormatContext->duration &&

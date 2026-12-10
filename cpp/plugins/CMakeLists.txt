@@ -13,6 +13,9 @@ target_sources(${PROJECT_NAME} PRIVATE
     csvParser.cpp
     layerExMovie.cpp
     layerExBTOA.cpp
+    tjsDataPack.cpp
+    AlphaMovie.cpp
+    getLangName.cpp
     layerExImage.cpp
     varfile.cpp
     saveStruct.cpp
