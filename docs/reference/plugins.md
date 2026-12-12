@@ -101,19 +101,26 @@ systemEx、layerExRaster、tlgSliceLoader 未实现。游戏脚本多以 `typeof
 `.pbd` 立绘图层信息即此格式）。格式没有公开资料，由反汇编原 DLL 得到：16 字节头
 （魔数、压缩字符、版本、salt、加密种类、IV 长度），ChaCha 变体流加密（密钥为以 salt
 为键的 BLAKE2s(IV)，nonce 为 XXH32），LZ4 分块（u16 长度 + 块，共享历史），之后是
-带校验字节的 TJS 值序列化。没有外部密钥。只实现读取；`saveDataPack`、
+带校验字节的 TJS 值序列化。没有外部密钥。压缩字符取自 DLL 中的表 `n4`：`4` 为 LZ4
+分块，`n` 为不压缩（`n` 的含义按表推断，游戏文件均为 `4`）。对畸形文件设有上限：嵌套
+深度 256，解压后最多 256 MiB。只实现读取；`saveDataPack`、
 `makeDataPackDigest`、`makeDataPackThumb` 未实现，游戏在其缺失时使用自身存档格式。
 
 ## AlphaMovie
 
-`cpp/plugins/AlphaMovie.cpp` 原样引入 [wamsoft/AlphaMovie](https://github.com/wamsoft/AlphaMovie/tree/0a910880af86800b5c6efa09bc82582ca1c06f2a)
-（T.Imoto，许可遵循吉里吉里本体），只加了来源说明和 `NCB_MODULE_NAME`。播放 `.amv`
-（`AJPM`）带 alpha 动画。
+`cpp/plugins/AlphaMovie.cpp` 引入自 [wamsoft/AlphaMovie](https://github.com/wamsoft/AlphaMovie/tree/0a910880af86800b5c6efa09bc82582ca1c06f2a)
+（T.Imoto，许可遵循吉里吉里本体）。注意：按其文件头说明，上游并非原版源码，而是对
+不公开源码的原版 `AlphaMovie.dll` 反编译分析后的重新实现。krkr2 的改动以 `krkr2:` 标出：
+模块名（`NCB_MODULE_NAME`）、用 `tTJSBinaryStream` 代替 `iTJSBinaryStream`（delete 而非
+`Destruct()`）、去掉 `TJS_INTF_METHOD`。播放 `.amv`（`AJPM`）带 alpha 动画。
 
 ## getLangName
 
-`cpp/plugins/getLangName.cpp` 提供 `System.getCurrentUILangName()`，返回平台语言
-（`TVPGetCurrentLanguage()`，下划线换成连字符，如 `en-us`）。
+`cpp/plugins/getLangName.cpp` 提供 `System.getCurrentUILangName()`。原版调用
+`GetLocaleInfoW(..., LOCALE_SENGLANGUAGE)`，返回语言的英文名（`French`、`Japanese`…），
+KAGEX 多语言脚本据此匹配别名（如 `"japanese" => "jp"`）。这里把平台语言
+（`TVPGetCurrentLanguage()`，如 `fr_FR`）的 ISO 639 代码映射为同样的英文名；不在表中的
+语言原样返回语言标记，游戏随之使用其默认语言。
 
 ## win32dialog
 
