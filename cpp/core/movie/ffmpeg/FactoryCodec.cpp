@@ -116,7 +116,10 @@ CDVDVideoCodec *CDVDFactoryCodec::CreateVideoCodec(CDVDStreamInfo &hint,
     }
 
     // try to decide if we want to try halfres decoding
-#if !defined(TARGET_POSIX) && !defined(TARGET_WINDOWS)
+    // krkr2: disabled. The video overlay sizes its buffers and layers from the
+    // stream size (GetVideoSize), so a half-resolution frame only filled the
+    // top-left quarter of a 1080p video (Kirikiri Z games ship 1920x1080 WMV).
+#if 0 && !defined(TARGET_POSIX) && !defined(TARGET_WINDOWS)
     float pixelrate =
         (float)hint.width * hint.height * hint.fpsrate / hint.fpsscale;
     if(pixelrate > 1400.0f * 720.0f * 30.0f) {
