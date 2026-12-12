@@ -236,6 +236,11 @@ namespace {
 
     // LZ4 blocks prefixed by their 16-bit size; history is shared between
     // blocks (LZ4_decompress_safe_continue on the writer side).
+    // Upper bound on the unpacked size: LZ4 cannot expand more than 255:1,
+    // and no data pack comes close to this; it stops a crafted file from
+    // exhausting memory.
+    constexpr size_t kMaxUnpacked = size_t(256) << 20;
+
     std::vector<u8> Unpack(const std::vector<u8> &in) {
         std::vector<u8> out;
         size_t p = 0;
@@ -261,6 +266,8 @@ namespace {
                 }
                 if(lit > end - p)
                     Fail(TJS_W("bad LZ4 data"));
+                if(lit > kMaxUnpacked - out.size())
+                    Fail(TJS_W("data pack too large"));
                 out.insert(out.end(), in.begin() + p, in.begin() + p + lit);
                 p += lit;
                 if(p >= end)
@@ -282,6 +289,8 @@ namespace {
                 match += 4;
                 if(offset == 0 || offset > out.size())
                     Fail(TJS_W("bad LZ4 offset"));
+                if(match > kMaxUnpacked - out.size())
+                    Fail(TJS_W("data pack too large"));
                 const size_t from = out.size() - offset;
                 for(size_t i = 0; i < match; ++i)
                     out.push_back(out[from + i]);
@@ -299,6 +308,15 @@ namespace {
         }
 
         tTJSVariant Value() {
+            // Nesting limit, so that a crafted file cannot exhaust the stack.
+            struct Depth {
+                int &d;
+                explicit Depth(int &d) : d(d) {
+                    if(++d > 256)
+                        Fail(TJS_W("data pack nested too deeply"));
+                }
+                ~Depth() { --d; }
+            } depth(depth_);
             const u8 type = Byte();
             const u8 check = Byte();
             if(check != (type == 0 ? s_[2] : Step()))
@@ -397,6 +415,7 @@ namespace {
 
         const std::vector<u8> &d_;
         size_t pos_ = 0;
+        int depth_ = 0;
         u8 s_[3];
     };
 
@@ -428,7 +447,7 @@ namespace {
         std::vector<u8> data;
         if(compression == '4')
             data = Unpack(body);
-        else if(compression == '0')
+        else if(compression == 'n') // PackinOne.dll table "n4": n = stored
             data.swap(body);
         else
             Fail(TJS_W("unknown compression"));
