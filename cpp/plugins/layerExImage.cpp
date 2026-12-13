@@ -1,11 +1,14 @@
 // layerExImage API compatibility: Layer.light, Layer.colorize, Layer.noise,
 // Layer.modulate.
 //
-// Written from the plugin's public script interface as games use it (for
-// example Mahoyo's Kirikiroid2 patch.tjs links layereximage.dll and builds
-// its noise and contrast effects on these three methods). Each method works
-// in place on the layer's main image, inside the clip rectangle, and leaves
-// the alpha channel untouched.
+// light, colorize and noise were written from the plugin's public script
+// interface as games use it (for example Mahoyo's Kirikiroid2 patch.tjs links
+// layereximage.dll and builds its noise and contrast effects on them).
+// modulate is adapted from wamsoft's free source of the plugin, itself based
+// on CxImage (see the comment above Modulate and
+// layerExImage.CxImage-LICENSE.txt). Each method works in place on the
+// layer's main image, inside the clip rectangle, and leaves the alpha channel
+// untouched.
 #include "LayerImpl.h"
 #include "MsgIntf.h"
 #include "ncbind.hpp"
@@ -218,7 +221,19 @@ namespace {
     // Adapted from the free source of wamsoft's layerExImage plugin
     // (github.com/wamsoft/layerExImage, LayerExImage.cpp, commit 3aff625;
     // license: that of the Kirikiri core), so the arithmetic, including the
-    // truncation back to 8 bits, matches the Windows plugin.
+    // truncation back to 8 bits, matches the Windows plugin. That code takes
+    // its HSL conversion from CxImage (Copyright (C) 2001 - 2011, Davide
+    // Pizzolato, zlib-style license, notice in
+    // layerExImage.CxImage-LICENSE.txt): ModulateHueToChannel is a modified
+    // transposition of CxImage's HueToRGB, with the hue in 0..1 instead of
+    // degrees.
+    // Known differences from the Windows plugin:
+    // - ltAddAlpha layers: ForEachPixel un-premultiplies the colour around
+    //   the call and skips fully transparent pixels; the plugin works on the
+    //   stored (premultiplied) values directly.
+    // - saturation or luminance outside -100..100 can push a channel outside
+    //   0..255: it is clamped here, while the plugin truncates it to a byte
+    //   (the value wraps around).
     int ModulateHueToChannel(double n1, double n2, double hue) {
         if(hue < 0.0)
             hue += 1.0;
