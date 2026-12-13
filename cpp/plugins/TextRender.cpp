@@ -1,5 +1,7 @@
 #include "ncbind.hpp"
 
+#include <algorithm>
+
 #define NCB_MODULE_NAME TJS_W("TextRender.dll")
 
 // #define dbg_print TVPAddLog
@@ -100,6 +102,12 @@ struct TextRenderState {
     int lineSpacing = 6;
     int pitch = 0;
     int lineSize = 0;
+    // Placement of the laid-out text inside the render box, as KAGEX passes
+    // it to setDefault (SelectLayer sends align = valign = 0 to centre a
+    // choice's caption in its button): -1 left/top, 0 centre, 1 right/bottom.
+    // Left/top by default, which is how every text was placed before.
+    int align = -1;
+    int valign = -1;
 
     bool renderOver = false;
     int renderDelay = 1000;
@@ -125,6 +133,8 @@ struct TextRenderState {
         setprop(dict, lineSpacing);
         setprop(dict, pitch);
         setprop(dict, lineSize);
+        setprop(dict, align);
+        setprop(dict, valign);
 
         auto res = tTJSVariant(dict, dict);
         dict->Release();
@@ -153,6 +163,16 @@ struct TextRenderState {
         getprop(dict, lineSpacing);
         getprop(dict, pitch);
         getprop(dict, lineSize);
+        getprop_t(dict, align, static_cast<tjs_int>);
+        getprop_t(dict, valign, static_cast<tjs_int>);
+        // SelectLayer spells the size "fontsize"
+        {
+            tTJSVariant v;
+            if(TJS_SUCCEEDED(dict->PropGet(0, TJS_W("fontsize"), nullptr, &v,
+                                           dict)) &&
+               v.Type() != tvtVoid)
+                fontSize = static_cast<tjs_int>(v);
+        }
     }
 
     static TextRenderState from(tTJSVariant t) {
@@ -373,6 +393,7 @@ private:
     bool m_isBeginningOfLine = true;
 
     bool m_vertical = false;
+    bool m_aligned = false;
 
     TextRenderOptions m_options{};
     TextRenderState m_default{};
@@ -387,6 +408,7 @@ private:
     void performLinebreak();
     void flush(bool force = false);
     void updateFont();
+    void applyAlignment();
 };
 
 enum TextRenderAlignment {
@@ -1024,6 +1046,7 @@ void TextRenderBase::clear() {
     m_indent = 0;
 
     m_isBeginningOfLine = true;
+    m_aligned = false;
 
     updateFont();
 }
@@ -1045,6 +1068,46 @@ void TextRenderBase::updateFont() {
 void TextRenderBase::done() {
     dbg_print(TJS_W("flush character buffer"));
     flush();
+    applyAlignment();
+}
+
+// Moves each line horizontally and the whole block vertically inside the
+// render box according to align/valign. Characters are laid out from the
+// box's top-left corner; this runs once per clear(), after the last flush.
+void TextRenderBase::applyAlignment() {
+    if(m_aligned || m_characters.empty())
+        return;
+    m_aligned = true;
+    const int align = m_state.align, valign = m_state.valign;
+    if(align < 0 && valign < 0)
+        return;
+
+    if(align >= 0) {
+        for(size_t begin = 0; begin < m_characters.size();) {
+            size_t end = begin;
+            int right = 0;
+            while(end < m_characters.size() &&
+                  m_characters[end].y == m_characters[begin].y) {
+                right = std::max(right,
+                                 m_characters[end].x + m_characters[end].cw);
+                ++end;
+            }
+            const int dx = align == 0 ? (m_boxWidth - right) / 2
+                                      : m_boxWidth - right;
+            for(size_t i = begin; i < end; ++i)
+                m_characters[i].x += dx;
+            begin = end;
+        }
+    }
+    if(valign >= 0) {
+        int bottom = 0;
+        for(auto const &ch : m_characters)
+            bottom = std::max(bottom, ch.y + ch.size);
+        const int dy = valign == 0 ? (m_boxHeight - bottom) / 2
+                                   : m_boxHeight - bottom;
+        for(auto &ch : m_characters)
+            ch.y += dy;
+    }
 }
 
 void TextRenderBase::resetFont() { m_state = m_default; }
