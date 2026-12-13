@@ -1,4 +1,5 @@
-// layerExImage API compatibility: Layer.light, Layer.colorize, Layer.noise.
+// layerExImage API compatibility: Layer.light, Layer.colorize, Layer.noise,
+// Layer.modulate.
 //
 // Written from the plugin's public script interface as games use it (for
 // example Mahoyo's Kirikiroid2 patch.tjs links layereximage.dll and builds
@@ -209,8 +210,89 @@ namespace {
         });
         return TJS_S_OK;
     }
+
+    // modulate(hue, saturation, luminance)
+    //   hue:        -180..180 degrees, added to every pixel's hue
+    //   saturation: -100..100 %, moves saturation towards 1 (positive) or 0
+    //   luminance:  -100..100 %, moves lightness towards 1 (positive) or 0
+    // Adapted from the free source of wamsoft's layerExImage plugin
+    // (github.com/wamsoft/layerExImage, LayerExImage.cpp, commit 3aff625;
+    // license: that of the Kirikiri core), so the arithmetic, including the
+    // truncation back to 8 bits, matches the Windows plugin.
+    int ModulateHueToChannel(double n1, double n2, double hue) {
+        if(hue < 0.0)
+            hue += 1.0;
+        else if(hue > 1.0)
+            hue -= 1.0;
+        double color;
+        if(hue < 1.0 / 6.0)
+            color = n1 + (n2 - n1) * hue * 6.0;
+        else if(hue < 1.0 / 2.0)
+            color = n2;
+        else if(hue < 2.0 / 3.0)
+            color = n1 + (n2 - n1) * (2.0 / 3.0 - hue) * 6.0;
+        else
+            color = n1;
+        return static_cast<int>(color * 255.0);
+    }
+
+    void ModulatePixel(int &r, int &g, int &b, double h, double s, double l) {
+        const double red = r / 255.0, green = g / 255.0, blue = b / 255.0;
+        const double cMax = std::max(std::max(red, green), blue);
+        const double cMin = std::min(std::min(red, green), blue);
+        const double delta = cMax - cMin;
+        const double add = cMax + cMin;
+        double luminance = add / 2.0;
+        double hue = 0.0, saturation = 0.0;
+        if(delta != 0.0) {
+            saturation = luminance < 0.5 ? delta / add : delta / (2.0 - add);
+            if(red == cMax)
+                hue = (green - blue) / delta;
+            else if(green == cMax)
+                hue = 2.0 + (blue - red) / delta;
+            else
+                hue = 4.0 + (red - green) / delta;
+            hue /= 6.0;
+        }
+        hue += h;
+        while(hue < 0.0)
+            hue += 1.0;
+        while(hue > 1.0)
+            hue -= 1.0;
+        saturation += s > 0.0 ? (1.0 - saturation) * s : saturation * s;
+        luminance += l > 0.0 ? (1.0 - luminance) * l : luminance * l;
+        if(saturation == 0.0) {
+            r = g = b = static_cast<int>(luminance * 255.0);
+            return;
+        }
+        const double m2 = luminance <= 0.5
+            ? luminance * (1.0 + saturation)
+            : luminance + saturation - luminance * saturation;
+        const double m1 = 2.0 * luminance - m2;
+        r = ModulateHueToChannel(m1, m2, hue + 1.0 / 3.0);
+        g = ModulateHueToChannel(m1, m2, hue);
+        b = ModulateHueToChannel(m1, m2, hue - 1.0 / 3.0);
+    }
+
+    tjs_error Modulate(tTJSVariant *, tjs_int count, tTJSVariant **args,
+                       iTJSDispatch2 *object) {
+        if(count < 3)
+            return TJS_E_BADPARAMCOUNT;
+        auto *layer = FindLayer(object);
+        if(!layer)
+            return TJS_S_OK;
+        // The Windows plugin takes ints (ncbind converts the arguments).
+        const double h = static_cast<int>(args[0]->AsInteger()) / 360.0;
+        const double s = static_cast<int>(args[1]->AsInteger()) / 100.0;
+        const double l = static_cast<int>(args[2]->AsInteger()) / 100.0;
+        ForEachPixel(layer, [h, s, l](int &r, int &g, int &b) {
+            ModulatePixel(r, g, b, h, s, l);
+        });
+        return TJS_S_OK;
+    }
 } // namespace
 
 NCB_ATTACH_FUNCTION(light, Layer, Light);
 NCB_ATTACH_FUNCTION(noise, Layer, Noise);
 NCB_ATTACH_FUNCTION(colorize, Layer, Colorize);
+NCB_ATTACH_FUNCTION(modulate, Layer, Modulate);
