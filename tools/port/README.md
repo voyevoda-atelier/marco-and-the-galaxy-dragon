@@ -1,6 +1,10 @@
 # Port tools
 
-Small tools written while porting Fate/stay night and Fate/hollow ataraxia.
+Small tools written while porting games to this engine. `marco/` is the one
+Marco & The Galaxy Dragon needs; the others were written for the Fate/stay
+night and Fate/hollow ataraxia port, which this repository is built on, and
+are kept as they are (they are documented with that port, in the
+[Fate repository](https://github.com/voyevoda-atelier/fate-stay-night-hollow-ataraxia)).
 They contain **no game files**: the tools that read game data (archives,
 scripts, decryption filter, image layers) take it from **your own copy** of
 the games, given as an argument or through an environment variable.
@@ -13,6 +17,7 @@ tools/port/
 ├── common/    XP3 archives, engine settings examples (any platform)
 ├── fsn/       Fate/stay night
 ├── fha/       Fate/hollow ataraxia
+├── marco/     Marco & The Galaxy Dragon
 └── android/   Android only: build environment, emulator and phone scripts, launcher icons
 ```
 
@@ -64,6 +69,12 @@ order mark, or Kirikiri's `FE FE` text modes) as well as UTF-8.
 
 Keep a copy of your saves before replacing them.
 
+## `marco/` — Marco & The Galaxy Dragon
+
+| Tool | Purpose |
+|---|---|
+| `make_patch2.py [out.xp3]` | Builds `patch2.xp3`, the Android script patch: one script written for this port, `patch2/execunityapp.tjs`, which replaces the game's script of that name so that the two Unity minigames (Windows programs) are skipped and the story goes on. It reads nothing from the game. The game mounts `patch2.xp3` after its own `patch.xp3` when it sits next to `data.xp3`. Same input, same bytes: the archive used in the tests had the SHA-256 `618678ad4ab7807000e50b36de5b3643ec886ada1e080727c8f907e26c4c4507`, which the script prints. |
+
 ## `android/` — Android only
 
 `zsh` scripts; they source `android-env.sh` when it is present. Device: the
@@ -82,5 +93,7 @@ Screenshots and logs go to `OUT` (default `./logs/runs`).
 | `make-icons.py [--export]` | Composes launcher icons for both games from their title screens. The title-screen layers **are not provided**: extract them from your own copy into the folder named by `ICON_SRC` (expected names at the top of the script). Without `--export` only previews are written; with it, the icons are copied into `platforms/android/app/res` and `res-fha`. |
 
 The launcher icons this script produced are committed in
-`platforms/android/app/res` and `res-fha`; they are the only game artwork in
-the repository (the two title logos, which belong to TYPE-MOON).
+`platforms/android/app/res` and `res-fha` (the two Fate title logos, which
+belong to TYPE-MOON). The Marco & The Galaxy Dragon icon in `res-marco` was
+made by another script, not included. These launcher icons are the only game
+artwork in the repository.

@@ -1,0 +1,42 @@
+// Android stand-in for the game's main/execunityapp.tjs (same file name, so
+// that it is the one the game loads).
+//
+// The scenario starts its two minigames with the [execute_unity] tag; they are
+// Windows programs built with Unity and cannot run on Android. Adapting them is
+// deferred to version 2; until then this provisional skip lets the story go on.
+//
+// The KAG plugin below handles that tag on its own: it writes a line to the
+// log, stores 0 in the variable named by "varname" (the scenario never reads
+// it back) and returns at once, without waiting for anything.
+
+class AndroidMinigameSkipper extends KAGPlugin
+{
+	var window;
+
+	function AndroidMinigameSkipper(kagWindow) {
+		super.KAGPlugin();
+		window = kagWindow;
+	}
+
+	// Called by the world script for every environment tag; void means
+	// "not handled here".
+	function onEnvCommand(command, params, world) {
+		if (command != "execute_unity")
+			return void;
+		Debug.message("execute_unity skipped on Android: " + params.target);
+		var name = params.varname;
+		if (name !== void && name != "")
+			window.flags[name] = 0;
+		return 0;
+	}
+
+	// Asked by the yes/no dialog: no external program ever runs here, so the
+	// dialog can stay inside the game window.
+	function checkUseWindowDialog() {
+		return false;
+	}
+}
+
+addAfterInitCallback(function() {
+	kag.addPlugin(new AndroidMinigameSkipper(kag));
+});
