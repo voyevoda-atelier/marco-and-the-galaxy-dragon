@@ -104,8 +104,9 @@ struct TextRenderState {
     int lineSize = 0;
     // Placement of the laid-out text inside the render box, as KAGEX passes
     // it to setDefault (SelectLayer sends align = valign = 0 to centre a
-    // choice's caption in its button): -1 left/top, 0 centre, 1 right/bottom.
-    // Left/top by default, which is how every text was placed before.
+    // choice's caption in its button): 0 centre, 1 right/bottom; any other
+    // value (-1 by default) leaves the text at the left/top, which is how
+    // every text was placed before and what the original plugin does.
     int align = -1;
     int valign = -1;
 
@@ -1073,16 +1074,21 @@ void TextRenderBase::done() {
 
 // Moves each line horizontally and the whole block vertically inside the
 // render box according to align/valign. Characters are laid out from the
-// box's top-left corner; this runs once per clear(), after the last flush.
+// box's top-left corner; this runs once per clear(), after the last flush
+// (the original plugin places each line as it lays it out). Only 0 and 1
+// move the text, as in the original plugin. Vertical text is left as laid
+// out: this placement is written for horizontal lines only.
 void TextRenderBase::applyAlignment() {
     if(m_aligned || m_characters.empty())
         return;
     m_aligned = true;
     const int align = m_state.align, valign = m_state.valign;
-    if(align < 0 && valign < 0)
+    const bool moveX = align == 0 || align == 1;
+    const bool moveY = valign == 0 || valign == 1;
+    if(m_vertical || (!moveX && !moveY))
         return;
 
-    if(align >= 0) {
+    if(moveX) {
         for(size_t begin = 0; begin < m_characters.size();) {
             size_t end = begin;
             int right = 0;
@@ -1099,7 +1105,7 @@ void TextRenderBase::applyAlignment() {
             begin = end;
         }
     }
-    if(valign >= 0) {
+    if(moveY) {
         int bottom = 0;
         for(auto const &ch : m_characters)
             bottom = std::max(bottom, ch.y + ch.size);
