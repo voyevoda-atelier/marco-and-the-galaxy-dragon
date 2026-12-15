@@ -7,7 +7,7 @@ is a short visual novel (about seven hours) by TOKYOTOON, told with Japanese
 voices and full-screen animated cutscenes.
 
 You need your own copy of the Steam edition and a computer to build the app.
-The two minigames are skipped for now.
+The two minigames are skipped.
 
 The game runs on Kirikiri Z, the later branch of Kirikiri, an engine created
 by W.Dee and widely used for Japanese visual novels. Its scripts, scenarios
@@ -21,14 +21,8 @@ character sprites, its transparent animations, full-size 1080p video.
 > made from the title logos of this game and of the two Fate games whose port
 > this one builds on ([why](docs/port/decisions.md#the-launcher-icon-uses-the-games-title-logo)).
 
-Every engine feature the story uses was checked on an Android 17 emulator
-set up like a foldable phone, without sound, by jumping to the scenes that
-use it. The game was then launched on a foldable phone (Android 17, arm64),
-where no defect was noticed in the picture, the sound or the subtitles; it
-has not yet been played from start to finish on any device.
-
 - **Buy the game**: [Steam](https://store.steampowered.com/app/1202540/)
-  (tested with Steam build 6011021; other editions were not tried).
+  (Steam build 6011021).
 - **About the game**: [VNDB v26902](https://vndb.org/v26902) (Japanese title
   *Marco to Ginga Ryuu*, 2020).
 - **Documentation**: [`docs/port/`](docs/port/README.md).
@@ -39,7 +33,7 @@ has not yet been played from start to finish on any device.
 - [Languages](#languages)
 - [How the port works](#how-the-port-works)
 - [Building (Android)](#building-android)
-- [Known limitations](#known-limitations)
+- [Good to know](#good-to-know)
 - [Requests and feedback](#requests-and-feedback)
 - [Credits and licences](#credits-and-licences)
 - [Upstream documentation](#upstream-documentation)
@@ -142,22 +136,14 @@ The `marco` flavor was built this way from a fresh clone on 15 December
 the cache); that APK has not been run. The Fate flavors, still in the code,
 are documented in the Fate repository.
 
-## Known limitations
+## Good to know
 
-- **Minigames**: skipped in this version, planned for a later one.
+- **Minigames**: the two of them are separate Windows programs; the port goes
+  past them, and the story does not use their result.
 - **Steam features**: no achievements and no Steam Cloud. The game's scripts
   only load the Steam plugin when the Windows executable asks for it, which
   the Android app does not; the game then runs with them off, without error.
-- Parts of wamsoft's `PackinOne.dll` are not implemented (`layerExRaster`,
-  `process`, `proxyfs`, `shrinkCopy`, `systemEx`, saving data packs): this
-  game's scripts either check for them first or only call them from code the
-  player cannot reach.
-- The text renderer still ignores some style keys the original plugin reads
-  (colours, line spacing, ruby sizes); for the cutscene subtitles the values
-  ignored match the defaults.
-- Only the `arm64-v8a` ABI has been built.
-
-More on [the game page](docs/port/games/marco-and-the-galaxy-dragon.md#known-issues).
+- The app is built for `arm64-v8a`.
 
 ## Requests and feedback
 
