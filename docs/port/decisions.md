@@ -1,221 +1,125 @@
 # Decisions
 
-The choices made during the port, one per entry: context, options that were
-considered, the choice, why, and what follows from it. Where the record does
-not say which alternatives were weighed, the entry says so rather than
-inventing them.
+The choices made while porting Marco & The Galaxy Dragon, one per entry:
+context, options that were considered, the choice, why, and what follows
+from it. Where the record does not say which alternatives were weighed, the
+entry says so. Decisions common to the engine (krkr2 rather than another
+engine, one app per game, the player's files on shared storage, no keys in
+the code…) are in the
+[Fate repository](https://github.com/voyevoda-atelier/fate-stay-night-hollow-ataraxia/blob/main/docs/port/decisions.md)
+and apply here too.
 
-## Engine: krkr2
+## Port the existing engine
 
-- **Context**: running Fate/stay night with the Ultimate Edition patch as a
-  native Android app.
-- **Options**: [krkr2](https://github.com/2468785842/krkr2) (active,
-  modernised Kirikiroid2 code base with an Android Gradle build); a stale fork
-  of it; krkrsdl2, whose own documentation says commercial games are not
-  supported; a web-based scrolling reader for Fate/stay night, which is not a
-  Kirikiri engine (its own small scenario interpreter, no TJS, no saves or
-  menus).
-- **Choice**: krkr2.
-- **Why**: the Ultimate Edition patch officially targets Kirikiroid2 on
-  Android, so that engine family was the lowest-risk path; krkr2 is its
-  maintained successor.
-- **Consequences**: the patch's Android support (script stubs for the
-  TYPE-MOON DLLs) is used as is; engine gaps are fixed in this fork (see
-  [engine changes](engine-changes.md)).
+- **Context**: a feasibility study of the game (December 2026) looked at its
+  executable, archives, scripts and plugins.
+- **Options**: the study sorted games into three paths: an existing free
+  engine; a proprietary engine to reimplement; Unity or Unreal games. Which
+  engines other than krkr2 were weighed for this game is not recorded.
+- **Choice**: the first path, on the krkr2 fork already used for the Fate
+  games.
+- **Why**: on a first try krkr2 opened the game's archives and ran about two
+  hundred of its compiled scripts unchanged before stopping on a Windows
+  dialog class; what was missing were plugins, start-up options and two
+  video defects, not an engine (see [the engine](engine.md#the-first-try)).
+- **Consequences**: every addition is an engine plugin or fix, most of them
+  useful to other Kirikiri Z games; the game's own files are used unchanged.
 
-## One app per game
+## One repository per game, built on the Fate port
 
-- **Context**: the stock app is a generic launcher with a file browser.
-- **Options**: not recorded beyond keeping the file browser.
-- **Choice**: one Gradle flavor per game, each with its own application id,
-  label and data folder; one native library for all.
-- **Why**: the games install side by side and start directly; the native code
-  picks the data folder from the package name, so no game-specific build of
-  the engine is needed.
-- **Consequences**: each app has its own private storage and permission. The
-  package names still start with `org.github.krkr2.`.
+- **Context**: the work for this game was done on a branch of the same fork
+  as the Fate games, and each published project is named after its game.
+- **Options**: a branch of the Fate repository; a new repository holding only
+  the changes; a new repository built on the Fate repository's history.
+- **Choice**: this repository, which starts from the published history of
+  the Fate repository and adds this game's commits.
+- **Why**: one project per game, as the projects are presented to players;
+  the shared history keeps every engine change traceable to the commit that
+  made it.
+- **Consequences**: the Fate flavors, their tools and their launcher icons
+  are still in the tree; their documentation is not repeated
+  here but linked.
 
-## The player provides the game files, on shared storage
+## Minigames: skipped in this version, adapted in a later one
 
-- **Context**: the games are commercial; their files cannot be shipped.
-- **Options**: the app's private folder (`Android/data/<package>/files/game/`,
-  no permission) or a folder on shared storage (`/sdcard/<Game>/`, needs the
-  all-files permission).
-- **Choice**: support both, private folder first.
-- **Why**: files pushed into the private folder with `adb` belonged to the
-  shell user and could not be read by the app on the emulator without extra
-  steps; a folder on shared storage is easy to copy to over USB.
-- **Consequences**: the app asks for the all-files permission when it uses
-  shared storage, and restarts once it is granted. On a real phone the user
-  grants it; it is never granted by a script.
+- **Context**: the story starts two minigames, Unity programs for Windows
+  run as separate processes with an encrypted argument and shown in a child
+  window. The story does not use their result.
+- **Options**: for this version, a fake `Process` class (tried: the game's
+  argument encryption still failed) or taking over the tag that starts them
+  in a script patch. For the minigames themselves: rebuild them for Android
+  from the shipped programs (Mono builds, readable code), or rewrite them;
+  either way the result has to be handed back to the engine.
+- **Choice**: a first version without the minigames, with a provisional
+  skip in a script patch; adapting them stays planned for a later version.
+- **Why**: the author accepted a first version without the minigames to keep
+  it simple; no technical reason to give them up is known, so they are
+  deferred, not dropped.
+- **Consequences**: the warning at the top of the README; the skip is in
+  `tools/port/marco/patch2/execunityapp.tjs`.
 
-## Fix game scripts next to the game, not inside its archives
+## Ship the script patch as source, with its builder
 
-- **Context**: the hollow ataraxia gallery crashed on touch screens because
-  of one uninitialised variable in a game script.
-- **Options**: modify the game's archive, or ship a fixed copy of the script
-  in a new archive.
-- **Choice**: a new archive, `patch_zz_android_fix.xp3`, which the pack mounts
-  last, built by a tool from the player's own `patch3.xp3`.
-- **Why**: the original files stay untouched; the fix contains only the
-  corrected script, and the published tool contains only the change, not the
-  game's script.
-- **Consequences**: the player has to build the fix once and copy it next to
-  the game. Future script fixes can be added to the same tool.
+- **Context**: the skip lives in `patch2.xp3`, an archive the game mounts
+  after its own patch.
+- **Options**: commit the archive; commit the script and a builder.
+- **Choice**: the script (written for this port, it contains nothing from
+  the game) and `tools/port/marco/make_patch2.py`, which gives the same bytes
+  as the archive used in the tests.
+- **Why**: the script can be read and reviewed; the player builds the archive
+  once.
+- **Consequences**: one more step for the player (one command).
 
-## No decryption keys in the code
+## Language: nothing to develop
 
-- **Context**: hollow ataraxia's archives are encrypted; reading them on a
-  computer helps to study and fix the game.
-- **Choice**: `cxdec.py` transcribes the generic algorithm and reads the
-  4 KiB table and the two boundary constants from the player's own
-  `xp3filter.tjs` at run time. On the phone the engine runs the pack's own
-  filter script.
-- **Why**: a published tool should not contain any game's key material.
-- **Consequences**: the tool is useless without the player's copy. The
-  archive tools read unencrypted archives and, through `cxdec.py`, the
-  hollow ataraxia pack's archives; the encrypted archives of the original
-  Fate/stay night edition are not supported.
+- **Context**: the Steam edition has French text and subtitles, but no French
+  interface.
+- **Options**: force a language in the app or in the script patch, or leave
+  the game's own choice.
+- **Choice**: no development; the player picks the language in the game's
+  settings. The only related change makes `getLangName` answer like the
+  Windows plugin, so that the first start follows the system's language.
+- **Why**: when the game already has the language, there is nothing to add.
+- **Consequences**: with French text, the menus are in English, as on
+  Windows.
 
-## Fully unlocked progress generated from the player's files
+## Steam stays off
 
-- **Context**: rereading favourite scenes, or reaching the extras, without
-  replaying both games from the start.
-- **Choice**: tools that complete a save the game itself created, using the
-  game's own scripts to list scenes, pictures, music and pages, instead of
-  distributing save files.
-- **Why**: a save file would carry the game's data; the tools carry none.
-- **Consequences**: the player needs the text scripts extracted from their
-  archives; `tools/port/common/xp3extract.py` and
-  `tools/port/fsn/fsn_unpack_amalgam.py` do it (see the
-  [tools README](../../tools/port/README.md)). Two pitfalls were found and handled: Fate/stay night's 41st Tiger
-  Dojo stamp crashes the endings list (the tool sets 40), and its gallery
-  layout cache must be dropped.
+- **Context**: the game's scripts link their Steam plugin (achievements,
+  Steam Cloud) only when the executable passes them a Steam option.
+- **Options**: not recorded beyond leaving the option out.
+- **Choice**: the app supplies every built-in option of the executable
+  except the Steam one.
+- **Why**: Steam and its Windows plugin do not exist on Android; without the
+  option the scripts skip them with no error.
+- **Consequences**: no achievements and no cloud saves; saves stay in the
+  game's folder on the phone.
 
-## 30 frames per second by default, software renderer
+## Implement only the plugin functions the game reaches
 
-- **Context**: the phone got warm while the game sat idle.
-- **Options**: a lower frame-rate limit; the engine's `opengl` renderer.
-- **Choice**: 30 fps by default; keep the default renderer.
-- **Why**: 30 fps is plenty for a visual novel and halved the idle load. The
-  `opengl` renderer gave no gain at the title screen and drew black boxes
-  behind the title menu text.
-- **Consequences**: the 120 Hz display is asked for 60 Hz. Players can still
-  change `fps_limit` and `renderer` with a `Kirikiroid2Preference.xml`.
+- **Context**: `PackinOne.dll` bundles fourteen plugins; five of them
+  (`layerExRaster`, `process`, `proxyfs`, `shrinkCopy`, `systemEx`) and the
+  saving side of data packs are not in krkr2.
+- **Options**: implement them all, or check which calls the game can reach.
+- **Choice**: implement what is reached. Every call to the missing functions
+  was traced in the game's scripts: each is checked first, inside an error
+  handler, or in code the game never runs.
+- **Why**: no visible effect for the player, and less untested code.
+- **Consequences**: another KAGEX game may need them.
 
-## Optimise the debug build instead of using a release build
+## The launcher icon uses the game's title logo
 
-- **Context**: the debug variant ran unoptimised native code.
-- **Choice**: build native code with `RelWithDebInfo` in the debug variant.
-- **Why**: the app keeps the debug signature and the debuggable flag, so an
-  update installs over the previous one without uninstalling it (which would
-  delete the app's private data).
-- **Consequences**: no release signing set up; a signed release build was
-  never made.
-
-## Leave memory growth and video decoding alone
-
-- **Context**: memory grew from about 440 MB to 760 MB over the Fate/stay
-  night prologue; the openings are heavy to decode.
-- **Choice**: no change.
-- **Why**: the growth was an image cache that drops back to about 400 MB.
-  Video decoding is already multi-threaded, and the patch's openings are
-  10-bit H.264 at 1440×1080, which phone hardware decoders do not support; the
-  patch's own lower movie quality option is the lever.
-
-## Effects that do not exist on Android
-
-- **Context**: the Ultimate Edition patch replaces TYPE-MOON's effect DLLs
-  with script stubs on Android, so smudge, noise, contrast, haze, sparks and
-  other effects do nothing.
-- **Choice**: not addressed in this version.
-- **Why**: re-implementing them natively in the engine would be the way to
-  restore them; it has not been done.
-- **Consequences**: listed under known limitations.
-
-## Mahoyo (2012 edition) on krkr2: abandoned
-
-- **Context**: the same engine was tried on a Kirikiroid2 package of the 2012
-  PC edition of Mahoyo; it booted to its first chapter on the emulator, with
-  open questions (translation patch not applied, missing plugins, alpha
-  movies).
-- **Options**: continue, or use a separate, existing native port of the
-  later Steam edition.
-- **Choice**: the other port; the `mahoyo` flavor is kept but not
-  maintained.
-- **Consequences**: the engine changes made for it (Shift-JIS and GBK,
-  `layerExImage`) stay, since they help other games.
-
-## Launcher icons use the games' title logos
-
-- **Context**: the launcher icons used on the test phone were composed from
-  the games' title screens: the title logo over a heavily blurred crop of the
-  title background. The rule of this project is to
-  publish no game content, and a first draft of this repository shipped
-  upstream krkr2's icon for every flavor instead.
-- **Options**: upstream's icon for both apps (two identical icons on the home
-  screen, nothing telling the games apart); a neutral icon drawn for the
-  project; the games' own title logos.
-- **Choice**: the title logos, as the single exception to the no-game-content
-  rule. These icons are the only game artwork in the repository: no
-  illustration, character art or screenshot is included. The icon composer
-  (`tools/port/android/make-icons.py`) contains no image and reads its layers
-  from the player's copy.
-- **Why**: each app is a launcher for one specific game, and its logo is what
-  identifies it on a phone.
-- **Consequences**: the logos belong to TYPE-MOON and are used here only to
-  identify the games; this project claims no right over them and will replace
-  them with neutral icons if the rights holder asks (by opening an issue, as
-  the README's "Requests and feedback" section says).
-
-## Testing on emulators and on the phone
-
-- **What happened**: the first changes were tried on an Android 14 emulator
-  (12 and 13 November 2026), the next twelve directly on the phone. An
-  emulator set up like the phone (2448×1848, 420 dpi, Android 17) was
-  created at the end of 13 November or on 14 November (the notes do not say
-  which) and served for the later work, hollow ataraxia among it. The
-  **Checked** line of each [engine change](engine-changes.md) says where that
-  change was verified.
-- **Choice**: from then on, changes were to be tried on that emulator before
-  the phone. Automated tap loops were kept off the phone where possible: they
-  heat it and make it unusable; the game's own auto-read and skip were
-  preferred.
-
-## Files removed from the upstream tree
-
-- **Context**: upstream krkr2 keeps sample files for its E-mote
-  (motionplayer) work in `tests/test_files/emote/`: a character model
-  (`.psb`) with its JSON export and an interface image (`.pimg`) taken from a
-  commercial game, and a unit test (`tests/unit-tests/plugins/psbfile-dll.cpp`)
-  that opens them, with the value needed to decrypt the model. Upstream also
-  ships GitHub Actions workflows that build and publish binaries for every
-  platform and need secrets.
-- **Choice**: both are removed from the tree in this fork, in two commits of
-  their own; the unit test goes with the samples, together with its CMake
-  directory (`tests/unit-tests/plugins/`, which held only that test). The git
-  history inherited from upstream is not rewritten, so those files remain in
-  the old commits.
-- **Why**: apart from the launcher icons (see above), this project ships no
-  game data, and its own files contain no decryption value taken from a game
-  (the upstream documentation of the motionplayer plugin, kept unchanged in
-  `cpp/plugins/motionplayer/docs/`, still quotes the one the removed test
-  used); the workflows publish artifacts this fork does not produce and are
-  not maintained here.
-- **Consequences**: the Android build never used the samples (tests are not
-  built for Android). On a desktop build, the two test cases that read them
-  would fail without them, so their test file is removed; with it goes a
-  third, synthetic test case of the same file (texture index parsing). The
-  remaining test configuration was checked by reading it, not by building it.
-  The manual motionplayer comparisons described in
-  `cpp/plugins/motionplayer/docs/` can no longer be run from this repository;
-  those upstream pages, kept unchanged, still describe the samples. There is
-  no continuous integration; upstream's build guide
-  (`docs/guides/building.md`) and `docs/subsystems/android-input.md` still
-  refer to upstream's workflows. Upstream's two READMEs, English and Chinese,
-  are not kept in this fork because of their build status badges: the README
-  links to upstream instead, and two upstream pages (`AGENTS.md`,
-  `docs/README.md`) now point to a Chinese README that is no longer there.
-  Upstream third-party binaries (Java SDK archives under
-  `platforms/android/libcocos2dx/java/libs/`, a font in `assets/`) are kept
-  as upstream ships them.
+- **Context**: each app is a launcher for one game. The rule of this project
+  is to publish no game content; the Fate port made the games' title logos
+  its single exception.
+- **Options**: upstream's krkr2 icon; a neutral icon; layouts of the game's
+  English title logo. Several layouts were shown to the author.
+- **Choice**: the title logo on three lines on a white background, chosen by
+  the author, as the single exception to the no-game-content rule, like the
+  Fate icons kept in this tree. No illustration, character art or screenshot
+  is included.
+- **Why**: the logo is what identifies the game on a phone's home screen.
+- **Consequences**: the logo belongs to the game's rights holders and is used
+  only to identify the game; this project claims no right over it and will
+  replace it with a neutral icon if they ask (see "Requests and feedback" in
+  the README). The script that made the icon is not included.

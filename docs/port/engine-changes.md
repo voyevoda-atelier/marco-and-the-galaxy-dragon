@@ -1,364 +1,294 @@
 # Engine changes
 
-Twenty engine commits on top of upstream krkr2 `c8d0e38` (2026-11-07), in the order
-they were made. Each chapter gives the symptom, the cause that was found, the
-fix, the files it touches, the commit in this repository and how it was
-checked. "The phone" is a foldable Android phone (Android 17, arm64). The
-first two changes were checked on an Android 14 emulator (12 and 13 November
-2026); the next twelve directly on the phone; an emulator set up like the
-phone (2448×1848, 420 dpi, Android 17) only existed from the end of 13
-November or 14 November. Each **Checked** line names where its change was
-verified. Measurements are single runs on the phone, not benchmarks.
+What this repository adds to the engine for Marco & The Galaxy Dragon, on top
+of the Fate/stay night & Fate/hollow ataraxia port (its twenty earlier
+changes are documented in
+[that repository](https://github.com/voyevoda-atelier/fate-stay-night-hollow-ataraxia/blob/main/docs/port/engine-changes.md)).
+Twelve commits, made between 10 and 15 December 2026; several chapters below
+cover more than one. Each chapter gives the symptom, the cause, the fix, the
+files, the commits in this repository and how it was checked.
 
-Most of these changes are not specific to the two games: they fix the engine
-for any Kirikiri game on Android.
+"The emulator" is an Android 17 emulator (arm64) set up like the phone,
+2448×1848 at 420 dpi, without sound output. Everything below was checked
+there. The game was then launched on the phone (a foldable Android phone,
+Android 17), where no defect was noticed; no chapter claims more than
+that for the phone.
+
+Most of these changes are not specific to the game: they help any Kirikiri Z
+game built on wamsoft's KAGEX scripts.
 
 ## Contents
 
-1. [Run the Ultimate Edition patch at all](#run-the-ultimate-edition-patch-at-all)
-2. [A dedicated app that starts the game directly](#a-dedicated-app-that-starts-the-game-directly)
-3. [vomMFEVR video playback](#vommfevr-video-playback)
-4. [30 frames per second by default](#30-frames-per-second-by-default)
-5. [Optimised native code in the debug variant](#optimised-native-code-in-the-debug-variant)
-6. [No green band under videos](#no-green-band-under-videos)
-7. [No hover left behind after a touch](#no-hover-left-behind-after-a-touch)
-8. [A readable engine menu in landscape](#a-readable-engine-menu-in-landscape)
-9. [Physical keyboard keys](#physical-keyboard-keys)
-10. [Fonts with tall ascenders](#fonts-with-tall-ascenders)
-11. [60 Hz display refresh](#60-hz-display-refresh)
-12. [Font names with spaces](#font-names-with-spaces)
-13. [Font face index and late-registered fonts](#font-face-index-and-late-registered-fonts)
-14. [Engine menu rows at full width](#engine-menu-rows-at-full-width)
-15. [boost-locale with CMake 4.5](#boost-locale-with-cmake-45)
-16. [Shift-JIS and GBK without iconv](#shift-jis-and-gbk-without-iconv)
-17. [The layerExImage plugin](#the-layereximage-plugin)
-18. [ATRAC9 voices](#atrac9-voices)
-19. [One app per game](#one-app-per-game)
-20. [Stop the audio thread before waiting for it](#stop-the-audio-thread-before-waiting-for-it)
+1. [A `marco` flavor and the executable's built-in options](#a-marco-flavor-and-the-executables-built-in-options)
+2. [`PackinOne.dll`](#packinonedll)
+3. [Data packs (`Scripts.loadDataPack`)](#data-packs-scriptsloaddatapack)
+4. [The rest of `layerExBTOA`](#the-rest-of-layerexbtoa)
+5. [`AlphaMovie`](#alphamovie)
+6. [`getLangName`](#getlangname)
+7. [A `WIN32Dialog` that loads](#a-win32dialog-that-loads)
+8. [`fstat.copyFile` with a missing source](#fstatcopyfile-with-a-missing-source)
+9. [Videos at full resolution](#videos-at-full-resolution)
+10. [The WMV seek crash](#the-wmv-seek-crash)
+11. [`Layer.modulate`](#layermodulate)
+12. [Text renderer: alignment and font size](#text-renderer-alignment-and-font-size)
+13. [Launcher icon](#launcher-icon)
 
 ---
 
-## Run the Ultimate Edition patch at all
+## A `marco` flavor and the executable's built-in options
 
-Commit `98dcf9c`.
+Commit `70b77a9`.
 
-- **Symptoms**: with the patch's HD archive present (1.7 GB) the process
-  grew past 2 GB and was killed by Android's low-memory killer; without the
-  `kirikiriz` flag the patch's main window script hit undeclared members; the
-  patch read `Window.maximized`, `System.getMonitorInfo` and
-  `System.getCursorPos`, which were missing or returned nothing.
-- **Causes**: reads of ordinary local files went first through the reader
-  for packaged resources, which loads the whole file into memory and copies
-  it again. The `kirikiriz` preprocessor value was commented out in the
-  engine, and the patch turns on its HD mode only under it. The other members
-  belong to Kirikiri Z and had not been implemented.
-- **Fix**: stream regular local files from disk; set `kirikiriz`; add a
-  `maximized` property to `Window` (reads 0, writes ignored); make
-  `getMonitorInfo` and `getCursorPos` return dictionaries describing the
-  single display.
-- **Files**: `cpp/core/environ/MobileFileBackend.cpp`,
-  `cpp/core/base/ScriptMgnIntf.cpp`, `cpp/core/visual/WindowIntf.cpp`,
-  `cpp/plugins/windowEx.cpp`.
-- **Checked**: on the Android 14 emulator the patch then boots into the prologue in HD
-  with English text at about 400 MB of memory.
-
-## A dedicated app that starts the game directly
-
-Commit `e0b228d`.
-
-- **Symptom**: the stock app opens a file browser; the game had to be picked
-  by hand at every launch.
-- **Fix**: at start-up, look for `data.xp3` first in the app's own external
-  files folder (`game/`), then in a fixed folder on shared storage; start it
-  directly when found, otherwise fall back to the file browser. Ask for the
-  all-files permission only when the game is not in the app's own folder, and
-  restart the app once it is granted. Rename the app and change its
-  application id so it installs next to stock krkr2.
+- **Symptom**: the game needs its own app and data folder; and run with the
+  Fate app, its start-up scripts went down Windows-only paths (a debug
+  console made of Win32 dialogs) and stopped.
+- **Cause**: a Kirikiri Z executable carries default options in a text block
+  (`readencoding`, `debugwin`, `wsrecreate`…), which the scripts read with
+  `System.getArgument`. krkr2 has no executable on Android and does not read
+  that block, so the scripts saw no options at all (for example no
+  `-debugwin=no`).
+- **Fix**: a Gradle flavor `marco` (application id `org.github.krkr2.marco`,
+  data folder `MarcoGalaxyDragon/`, own name and permission text), and, for
+  that package only, the same options set at start-up as the executable's:
+  `readencoding=Shift_JIS`, `debugwin=no`, `hkupdaterect=""`,
+  `wsrecreate=yes`, `ghcompact=yes`, `bitmapallocator=separateheap`,
+  `bitmapheapsize=0`. The executable's `steam=yes` is left out on purpose
+  (see [decisions](decisions.md#steam-stays-off)).
 - **Files**: `cpp/core/environ/cocos2d/AppDelegate.cpp`,
-  `platforms/android/app/java/org/github/krkr2/MainActivity.kt`,
-  `platforms/android/app/build.gradle`, `platforms/android/app/res/values*/strings.xml`.
-- **Checked**: both locations on the Android 14 emulator; the permission
-  dialog and the restart on the phone.
+  `platforms/android/app/build.gradle`, `platforms/android/app/res-marco/values*/strings.xml`.
+- **Checked**: on the emulator the start-up scripts finish and the title
+  screen appears; the Fate flavors built too (not run on a device since).
 
-## vomMFEVR video playback
+## `PackinOne.dll`
 
-Commit `5bd368e`.
+Commit `70b77a9`.
 
-- **Symptom**: at the end of the Fate/stay night prologue the game waited
-  forever on a blank screen.
-- **Cause**: Kirikiri Z scripts such as the Ultimate Edition patch play
-  `.mp4` files in `vomMFEVR` mode and wait for the asynchronous "ready" and
-  "play" statuses that Media Foundation reports on Windows. The engine's
-  FFmpeg player opens synchronously and never posted them, and Play, Stop and
-  Pause skipped the status update in that mode. The patch's movie script also
-  reads a `window` property of the video overlay to size the video.
-- **Fix**: report "ready" asynchronously after opening, and play, stop and
-  pause asynchronously, in `vomMFEVR` mode; expose the owner window as a
-  read-only `VideoOverlay.window`.
-- **Files**: `cpp/core/visual/VideoOvlIntf.cpp`, `cpp/core/visual/VideoOvlIntf.h`,
-  `cpp/core/visual/impl/VideoOvlImpl.cpp`.
-- **Checked**: on the phone the opening movie plays to the end and the game
-  returns to the title screen.
+- **Symptom**: the game links `PackinOne.dll`, which krkr2 did not know.
+- **Cause**: wamsoft's `PackinOne.dll` bundles fourteen plugins in one file
+  (addFont, csvParser, fstat, layerExBTOA, layerExImage, layerExRaster,
+  process, proxyfs, savestruct, scriptsEx, shrinkCopy, systemEx, tjsDataPack,
+  tlgSliceLoader).
+- **Fix**: linking `PackinOne.dll` loads the built-in modules it bundles that
+  krkr2 has: addFont, csvParser, fstat, layerExBTOA, layerExImage, saveStruct,
+  scriptsEx and tjsDataPack (new, below). layerExRaster, process, proxyfs,
+  shrinkCopy and systemEx are not implemented; tlgSliceLoader is not needed
+  by this game (its sprite images are never smaller than their layers).
+- **Files**: `cpp/core/plugin/ncbind.cpp`, `docs/reference/plugins.md`.
+- **Checked**: the game's scripts were searched for every call to the missing
+  modules: each is either checked first, inside an error handler, or in code
+  the game never runs (see the [game page](games/marco-and-the-galaxy-dragon.md#known-issues)).
 
-## 30 frames per second by default
+## Data packs (`Scripts.loadDataPack`)
 
-Commit `2482af5`.
+Commits `70b77a9`, `d53595b`, `00dface`.
 
-- **Symptom**: the phone got warm while the game sat idle.
-- **Cause**: the software renderer redraws continuously; at the default
-  60 fps a visual novel kept about 37 % of a core busy while idle.
-- **Fix**: default frame-rate limit lowered to 30 fps. The `fps_limit`
-  preference still overrides it.
-- **Files**: `cpp/core/environ/ConfigManager/PreferenceDefaults.inc`,
-  `cpp/core/environ/cocos2d/AppDelegate.cpp`, `cpp/core/environ/cocos2d/MainScene.cpp`.
-- **Checked**: on the phone, idle load in game went from about 37 % to about
-  17 % of a core and surfaceflinger from 12 % to 4 %.
+- **Symptom**: no character sprite could be shown. Sprites are described by
+  `.pbd` files (layer lists of the original layered images), which the
+  game's sprite script reads with `Scripts.loadDataPack`, a function of
+  `PackinOne.dll`.
+- **Cause**: the format is not published and no free implementation reading
+  it was found.
+- **Fix**: `Scripts.loadDataPack(storage, options)`, written from a
+  disassembly of the original module. A 16-byte header ("TJS/", compression
+  character, version, salt, cipher kind, IV length), then a body encrypted
+  with a ChaCha-based stream cipher (key: BLAKE2s of the IV keyed with the
+  salt; nonce: XXH32), compressed in LZ4 blocks, holding one serialized TJS
+  value whose type bytes are each followed by a check byte. **There is no
+  secret key**: everything needed is in each file (a game may pass an IV of
+  its own through the options; this one does not). Later commits: the
+  compression character `n` means "stored" (the original looks it up in the
+  table `n4`; every file of this game uses `4`), nesting and unpacked size
+  are bounded against malformed files (256 levels, 256 MiB), and a comment is
+  made precise. Saving data packs is not implemented: this game checks for
+  `saveDataPack` before saving with it and writes its usual `.ksd` saves
+  without it.
+- **Files**: `cpp/plugins/tjsDataPack.cpp` (new), `cpp/plugins/CMakeLists.txt`,
+  `docs/reference/plugins.md`.
+- **Checked**: a prototype of the same reader, written first, decoded the 102
+  `.pbd` files of the game with every check byte right, and the engine's
+  reader gave the same results on them; on the emulator, standing sprites
+  and the faces of the text window are shown.
 
-## Optimised native code in the debug variant
+## The rest of `layerExBTOA`
 
-Commit `8637280`.
+Commit `70b77a9`.
 
-- **Symptom**: slow start (32–36 s to the title screen) and high idle load.
-- **Cause**: the debug variant built the engine with
-  `CMAKE_BUILD_TYPE=Debug`, i.e. without optimisation: the TJS interpreter,
-  the software renderer and the video decoder all ran unoptimised.
-- **Fix**: the debug build type passes `RelWithDebInfo` to CMake, keeping the
-  debug signature and the debuggable flag.
-- **Files**: `platforms/android/app/build.gradle`.
-- **Checked**: on the phone with Fate/stay night, start-up to the title
-  32–36 s → 21 s, idle load at the title 13 % → 4.6 % of a core, APK
-  86 → 58 MB.
+- **Symptom**: an opaque video raised an exception at its first frame.
+- **Cause**: the video script calls `Layer.fillAlpha` for the frames of
+  opaque videos; krkr2's `layerExBTOA` only had `clipAlphaRect`.
+- **Fix**: `fillAlpha`, `copyRightBlueToLeftAlpha`, `copyBottomBlueToTopAlpha`
+  and `copyAlphaToProvince`, following wamsoft's free `layerExBTOA` source,
+  on the native layer interface, limited to the clip rectangle and the image.
+  `overwrapRect`, `fillByProvince`, `fillToProvince` are not implemented.
+- **Files**: `cpp/plugins/layerExBTOA.cpp`, `docs/reference/plugins.md`.
+- **Checked**: on the emulator, the title loop and the cutscenes are drawn.
 
-## No green band under videos
+## `AlphaMovie`
 
-Commit `b2b649f`.
+Commit `70b77a9` (provenance notes in `8b3d320`).
 
-- **Symptom**: a thin green line at the bottom of videos.
-- **Cause**: the decoder wrapper overwrote the frame size with the codec's
-  coded size. Current FFmpeg already reports the cropped display size in the
-  frame, so a 1080-line H.264 video was shown as 1088 lines, the extra 8 being
-  macroblock padding.
-- **Fix**: use the coded size only when the frame has no size.
-- **Files**: `cpp/core/movie/ffmpeg/VideoCodecFFmpeg.cpp`.
-- **Checked**: on the phone.
+- **Symptom**: the game plays two `.amv` animations (speed lines over the
+  picture, used in 24 of its 33 scenarios), which krkr2 could not play.
+- **Fix**: [wamsoft/AlphaMovie](https://github.com/wamsoft/AlphaMovie)
+  (commit `0a91088`), licensed like the Kirikiri core, imported with the
+  changes krkr2 needs (module name, stream class), each marked "krkr2:". Its
+  author describes it as a reimplementation made from a decompilation of the
+  closed-source `AlphaMovie.dll`.
+- **Files**: `cpp/plugins/AlphaMovie.cpp` (new), `cpp/plugins/CMakeLists.txt`,
+  `docs/reference/plugins.md`.
+- **Checked**: on the emulator, both animations seen over their scenes, at
+  normal speed.
 
-## No hover left behind after a touch
+## `getLangName`
 
-Commit `32aa11c`.
+Commits `70b77a9`, `8b3d320`.
 
-- **Symptom**: button tooltips stayed on screen after a tap.
-- **Cause**: a finger leaves no cursor behind, but the layer under the last
-  tap stayed "hovered", so scripts kept its hint visible.
-- **Fix**: in direct touch mode, post mouse-out and mouse-leave after a touch
-  is released, and report the cursor as outside the window 300 ms after the
-  last contact, so hint timers and hover checks that poll the position find
-  nothing. A real mouse and the virtual mouse mode are unaffected.
-- **Files**: `cpp/core/environ/impl/TVPWindow.cpp`, `cpp/core/environ/impl/TVPWindow.h`.
-- **Checked**: on the phone.
+- **Symptom**: the game's first start picks the text language from the
+  system's, through `System.getCurrentUILangName()` (`getLangName.dll`).
+  First missing, then, once added, always falling back to English.
+- **Cause**: the Windows plugin returns the English name of the language
+  ("French", "Japanese"…), which the game's scripts match against names such
+  as "japanese"; the first version here returned a locale tag ("fr-fr"),
+  which matched nothing.
+- **Fix**: map the language code of the Android locale to the same English
+  names (27 languages; the code itself is returned otherwise).
+- **Files**: `cpp/plugins/getLangName.cpp` (new), `cpp/plugins/CMakeLists.txt`,
+  `docs/reference/plugins.md`.
+- **Checked**: on the emulator, a French system gives French text (English
+  menus, as on Windows) and an English system English. Windows may name a
+  few languages more precisely (for example the two Chinese scripts); this
+  does not matter for this game.
 
-## A readable engine menu in landscape
+## A `WIN32Dialog` that loads
 
-Commit `32527fc`.
+Commit `70b77a9`.
 
-- **Symptom**: the engine's own in-game menu showed raw Windows accelerator
-  markers (`&File`) and huge rows, four entries per screen in landscape.
-- **Cause**: captions were shown verbatim; row height and font size were
-  derived from the row width.
-- **Fix**: strip the markers; in landscape, lay rows out at half the screen's
-  short side.
-- **Files**: `cpp/core/environ/ui/InGameMenuForm.cpp`.
-- **Checked**: on the phone. Refined by [engine menu rows at full width](#engine-menu-rows-at-full-width).
+- **Symptom**: the game's scripts stopped while loading wamsoft's
+  `win32dialog.tjs` and the compatibility layer that builds a debug console
+  out of Win32 dialogs.
+- **Cause**: krkr2's `WIN32Dialog` class only had `messageBox`.
+- **Fix**: the members those scripts touch while loading (`Header`, `Items`,
+  `Bitmap` sub-classes, constructor, `open()` that answers "cancelled",
+  `close()`…). No dialog is ever shown.
+- **Files**: `cpp/plugins/win32dialog.cpp`, `docs/reference/plugins.md`.
+- **Checked**: on the emulator the start-up scripts go on to the title
+  screen. The class is also loaded when Fate/stay night starts; Fate was not
+  run on a device after this change.
 
-## Physical keyboard keys
+## `fstat.copyFile` with a missing source
 
-Commit `ea4bead`.
+Commit `6f9a0d3`.
 
-- **Symptom**: with a keyboard attached, only Back, Menu, the D-pad, Enter and
-  Play/Pause reached the game.
-- **Fix**: also forward Ctrl, Shift, Space, Escape, Tab, Page Up and Page
-  Down, which visual novels use for skipping and paging.
-- **Files**: `platforms/android/app/java/org/tvp/kirikiri2/KR2Activity.java`,
-  `platforms/android/cpp/krkr2_android.cpp`.
-- **Checked**: on the phone, holding Ctrl skips read text at about 6.7 pages
-  per second.
+- **Symptom**: the first autosave failed with an exception.
+- **Cause**: `copyFile` of a file that does not exist threw "Not supported
+  media type" (from the empty path it resolved to) instead of returning
+  false.
+- **Fix**: an unknown source makes `copyFile` and `copyFileNoNormalize`
+  return false.
+- **Files**: `cpp/plugins/fstat/main.cpp`.
+- **Checked**: on the emulator, autosaves without error.
 
-## Fonts with tall ascenders
+## Videos at full resolution
 
-Commit `ae35fab`.
+Commit `37c1bb5`.
 
-- **Symptom**: text in fixed-height fields (save screens) was clipped at the
-  bottom.
-- **Cause**: those fields were drawn with the fallback font (Noto Sans CJK,
-  ascender 1.16 em), which puts the baseline far below where layouts designed
-  for fonts like MS Gothic (0.86 em) expect it. Why the fallback font was used
-  at all was found later: see [font names with spaces](#font-names-with-spaces).
-- **Fix**: cap the ascender used for the baseline, underline and strike-out
-  at 0.88 em.
-- **Files**: `cpp/core/visual/FreeType.cpp`, `cpp/core/visual/FreeType.h`.
-- **Checked**: on the phone.
+- **Symptom**: the 1920×1080 cutscenes showed only their top-left quarter,
+  at full scale, in the top-left quarter of the screen. The 960×540 title
+  loop was fine.
+- **Cause**: the video player inherited from Kodi asks FFmpeg for
+  half-resolution decoding above 1400×720 at 30 frames per second, on every
+  platform here (the guard meant to limit it is never defined). FFmpeg 3.3.9
+  halves the size it reports before finding out that WMV3/VC-1 cannot be
+  decoded smaller: frames come out at 1920×1080, announced as 960×540, and
+  one quarter is copied.
+- **Fix**: never ask for half resolution.
+- **Files**: `cpp/core/movie/ffmpeg/FactoryCodec.cpp`.
+- **Checked**: on the emulator, cutscenes whole, title loop and still
+  pictures unchanged; one reading at 24 frames per second with no frame
+  dropped. For the two Fate games this changes nothing: their videos are
+  either below the threshold or in a format this setting does not
+  concern (checked from the files' formats, not on a device).
 
-## 60 Hz display refresh
+## The WMV seek crash
 
-Commit `aebbcab`.
+Commits `70b77a9` (first workaround), `6a07e5a` (fix).
 
-- **Symptom**: none observed on its own; a preventive change made in the
-  series that lowered heat and load.
-- **Cause**: the engine draws 30 frames per second; a 120 Hz panel would
-  refresh four times per frame.
-- **Fix**: the game window asks for a 60 Hz refresh rate.
-- **Files**: `platforms/android/app/java/org/github/krkr2/MainActivity.kt`.
-- **Checked**: on the phone, with the other changes of the same series; no
-  separate measurement of this change.
+- **Symptom**: the app crashed in FFmpeg about 13 seconds after the title
+  loop started, during a forward seek past the last index entry of the WMV
+  file.
+- **Cause**: in FFmpeg 3.3.9, `ff_seek_frame_binary` declares `pos_min` and
+  `pos_max` with `av_uninit`; clang then drops the `index >= 0` test and the
+  code reads the index entry at -1.
+- **Fix**: first a bound in the player's `SeekTime`; then the real fix, in
+  the vcpkg port of FFmpeg: initialise both variables, as later FFmpeg
+  releases do (`vcpkg/ports/ffmpeg/0002-seek-binary-init.patch`, port version
+  2), and the bound removed.
+- **Files**: `cpp/core/movie/ffmpeg/DemuxFFmpeg.cpp`,
+  `vcpkg/ports/ffmpeg/0002-seek-binary-init.patch`, `portfile.cmake`,
+  `vcpkg.json`.
+- **Checked**: the crash was reproduced and then gone with a small test
+  program linked to the project's FFmpeg on the emulator; the title loop
+  runs for minutes. Why the player asked for that position in the first
+  place was not found. The fix concerns every format that uses this seek
+  function, the Fate games' included.
 
-## Font names with spaces
+## `Layer.modulate`
 
-Commit `8938a66`.
+Commits `bc3ec33`, `0a46ec5`.
 
-- **Symptom**: every font whose name contains a space (for example
-  "MS UI Gothic") was reported missing and replaced by the default font.
-- **Cause**: `ttstr_find_first_not_of` and `ttstr_find_last_not_of` tested
-  the inverse condition, and the reverse scan started on the terminator.
-  Their only users are the `Trim()` calls in `FontSystem::GetBeingFont`, so
-  trimming "MS UI Gothic" gave " UI ".
-- **Fix**: correct both scans.
-- **Files**: `cpp/core/utils/StringUtil.h`.
-- **Checked**: on the phone, save-screen fields and yes/no dialogs are drawn
-  with the font the game asks for; the in-game text font is unchanged. Found
-  with temporary log traces in `FontSystem::GetBeingFont`, removed afterwards.
+- **Symptom**: each opening of the settings screen raised six exceptions,
+  and the checkboxes had no tint when pressed.
+- **Cause**: KAGEX's options script calls `Layer.modulate` (from
+  `layerExImage`) without checking that it exists.
+- **Fix**: `Layer.modulate(hue, saturation, luminance)`, adapted from the
+  free source of [wamsoft/layerExImage](https://github.com/wamsoft/layerExImage)
+  (commit `3aff625`, licensed like the Kirikiri core) so that the arithmetic
+  matches the Windows plugin. That code takes its colour conversion from
+  CxImage; its notice is in `cpp/plugins/layerExImage.CxImage-LICENSE.txt`,
+  identical to the one wamsoft distributes. Two known differences with the
+  Windows plugin are written in the code: additive-alpha layers are
+  converted from premultiplied colour around the call, and results out of
+  range are clamped instead of wrapped to a byte.
+- **Files**: `cpp/plugins/layerExImage.cpp`,
+  `cpp/plugins/layerExImage.CxImage-LICENSE.txt` (new).
+- **Checked**: on the emulator, no exception, and the pressed tint is seen.
+  The Fate games do not link this plugin.
 
-## Font face index and late-registered fonts
+## Text renderer: alignment and font size
 
-Commit `309e83c`.
+Commits `486364a`, `33b2451`.
 
-- **Symptom**: none seen on screen; both defects were found in the code
-  while tracing the previous chapter's bug.
-- **Cause**: two more defects found while tracing the previous one. Faces
-  registered under their localised family name stored the name-record index
-  instead of the face index, so faces of a collection such as a `.ttc` file
-  could not be opened under those names. And the list of existing fonts was
-  built only once, so fonts registered later through `System.addFont` were
-  never found.
-- **Fix**: store the face index; report fonts to the font system as they are
-  registered.
-- **Files**: `cpp/core/visual/FontImpl.cpp`, `cpp/core/visual/FontSystem.h`.
-- **Checked**: on the phone, together with the previous chapter.
+- **Symptom**: the captions of a choice were drawn in the top-left corner of
+  their buttons, across the frame, at the default size.
+- **Cause**: KAGEX passes `align`, `valign` and `fontsize` to the
+  `TextRender` plugin's `setDefault` and expects the caption centred; krkr2's
+  implementation ignored the three keys. The original plugin, disassembled to
+  check this, reads them in lower case: `align` 0 centres each line, 1
+  aligns it right, any other value leaves it; `valign` 0 centres the whole
+  block, 1 puts it at the bottom, any other value leaves it.
+- **Fix**: `align`, `valign` and `fontsize` are read, and the text is placed
+  once laid out. A second commit, after a review against the original, only
+  moves the text for the values 0 and 1; vertical text is not placed here.
+  The cutscene subtitles of this game go through the same call: they are now
+  drawn at the size (37) and centred as their files ask, where they were at
+  size 24 on the left before.
+- **Files**: `cpp/plugins/TextRender.cpp`.
+- **Checked**: on the emulator, captions centred, then each branch of the
+  choice followed to where they join again. The subtitles were not looked at on the emulator after this
+  change; on the phone no defect was noticed in them. The second
+  commit was compiled, not run (it only changes values this game does not
+  use, and vertical text). The plugin still reads some other style keys
+  under other names than the original (colours, line spacing, ruby sizes).
+  The Fate games do not use this plugin.
 
-## Engine menu rows at full width
+## Launcher icon
 
-Commit `1c6fc9a`.
+Commit `4ce507f`.
 
-- **Symptom**: after the landscape change, right-aligned checkboxes sat in
-  the middle of long labels.
-- **Fix**: keep rows at the full list width and cap only the reference width
-  their content is sized from (`LayoutCtx::refWidthCap`, off by default, set
-  only while the in-game menu builds its rows).
-- **Files**: `cpp/core/environ/ui/InGameMenuForm.cpp`,
-  `cpp/core/environ/ui/csd/CsdUILayout.h`.
-- **Checked**: on the phone.
-
-## boost-locale with CMake 4.5
-
-Commit `39012d3`.
-
-- **Symptom**: the build failed in the vcpkg dependency `boost-locale` after
-  CMake was updated to 4.5.
-- **Cause**: CMake 4.5 rejects the port's `source_group(TREE ...)` call
-  because the header list contains files outside the tree prefix.
-- **Fix**: an overlay port: the registry port 1.91.0 plus one patch that
-  filters the list first.
-- **Files**: `vcpkg/ports/boost-locale/`.
-- **Checked**: the engine builds again.
-
-## Shift-JIS and GBK without iconv
-
-Commit `50835e0`.
-
-- **Symptom**: every Shift-JIS script failed with
-  "unsupported charset: cp932" (seen with the 2012 Mahoyo package).
-- **Cause**: Android's iconv (bionic) only converts between Unicode encodings
-  and ASCII.
-- **Fix**: the engine already ships cp932 and GBK tables; use them directly,
-  and fall back to a strict Shift-JIS decode when the platform converter does
-  not know the detected charset.
-- **Files**: `cpp/core/base/TextStream.cpp`.
-- **Checked**: on the emulator, the 2012 Mahoyo package boots to the first
-  page of its first chapter. Fate/stay night's scripts are UTF-16 and do not
-  depend on this change; whether any hollow ataraxia file does was not
-  checked.
-
-## The layerExImage plugin
-
-Commit `3dab1af`.
-
-- **Symptom**: scripts written for Kirikiroid2, such as the Mahoyo package's
-  compatibility script, link `layereximage.dll` and build their noise and
-  contrast effects on it.
-- **Fix**: a native plugin with `Layer.light`, `Layer.colorize` and
-  `Layer.noise`. They work in place on the layer's main image inside the clip
-  rectangle and leave alpha untouched. Written from the plugin's public
-  interface.
-- **Files**: `cpp/plugins/layerExImage.cpp`, `cpp/plugins/CMakeLists.txt`.
-- **Checked**: the plugin loads on the emulator (Mahoyo). Not compared
-  pixel by pixel with the Windows plugin; a later comparison with wamsoft's
-  published source found that `light` (contrast range and gain) and `noise`
-  (independent per channel there) do not follow it exactly. Not corrected.
-  Fate/stay night does not link this plugin.
-
-## ATRAC9 voices
-
-Commit `74103c7`.
-
-- **Symptom**: the hollow ataraxia voice patch (about 24,000 PS Vita voices)
-  stayed silent; the log said "Unknown wave format".
-- **Cause**: the bundled FFmpeg 3.3.9 has no ATRAC9 decoder.
-- **Fix**: a wave decoder for the RIFF/WAVE `.at9` container built on
-  [LibAtrac9](https://github.com/Thealexbarney/LibAtrac9) (MIT), vendored
-  unmodified with its licence.
-- **Files**: `cpp/core/sound/Atrac9WaveDecoder.cpp`, `.h`,
-  `cpp/core/sound/WaveIntf.cpp`, `cpp/core/sound/CMakeLists.txt`,
-  `cpp/core/sound/libatrac9/`.
-- **Checked**: on the phone, voices heard and confirmed by ear.
-
-## One app per game
-
-Commit `da5e074`.
-
-- **Symptom**: after the [dedicated app](#a-dedicated-app-that-starts-the-game-directly)
-  change, the app could only start Fate/stay night; another game needed an
-  app of its own, installable next to it.
-- **Fix**: Gradle flavors `fsn`, `fha` and `mahoyo`, each with its own
-  application id and label; the native start-up picks the data folder on
-  shared storage from the package name (`FateStayNight`, `FateHollowAtaraxia`,
-  `Mahoyo`), so one native library serves every flavor. APK names carry the
-  flavor.
-- **Files**: `cpp/core/environ/cocos2d/AppDelegate.cpp`,
-  `platforms/android/app/build.gradle`, `platforms/android/app/res-fha/`,
-  `platforms/android/app/res-mahoyo/`.
-- **Checked**: both Fate apps installed side by side on the phone.
-
-## Stop the audio thread before waiting for it
-
-Commit `ba767a6`.
-
-- **Symptom**: choosing Quit in either game saved the system variables and
-  then froze the app.
-- **Cause**: the destructor of `tTVPWaveSoundBufferThread` joined the thread
-  and only then set its terminate flag, so the thread never left its loop.
-- **Fix**: set the flag first, as the timer, watch and v-sync threads
-  already do.
-- **Files**: `cpp/core/sound/win32/WaveImpl.cpp`.
-- **Checked**: on the phone for both games: the process exits, the home
-  screen comes back, progress is saved. Found with temporary log traces on
-  each exit routine and their addresses symbolised against the native
-  library; traces removed afterwards.
-
----
-
-Not in this list: the launcher icons drawn from the games' title screens,
-which were made during the same work. They are not an engine change; see
-[decisions](decisions.md#launcher-icons-use-the-games-title-logos).
-
-Also not engine changes, and so not described here: two commits that remove
-upstream files (game samples from the test data, the CI workflows; see
-[decisions](decisions.md#files-removed-from-the-upstream-tree)), and the
-commits adding the tools, the README and this documentation.
+- The `marco` flavor's adaptive icon: the game's English title logo, laid out
+  on three lines on a white background, kept within 90% of the visible area,
+  plus a monochrome layer and a legacy square icon. Chosen by the author
+  among several layouts. It is the game's artwork: see
+  [decisions](decisions.md#the-launcher-icon-uses-the-games-title-logo).
+- **Files**: `platforms/android/app/res-marco/mipmap-*/` (20 PNG).
+- **Checked**: on the emulator's launcher, readable and not cropped.
