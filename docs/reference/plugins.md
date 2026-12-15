@@ -104,7 +104,7 @@ systemEx、layerExRaster、tlgSliceLoader 未实现。游戏脚本多以 `typeof
 带校验字节的 TJS 值序列化。没有外部密钥。压缩字符取自 DLL 中的表 `n4`：`4` 为 LZ4
 分块，`n` 为不压缩（`n` 的含义按表推断，游戏文件均为 `4`）。对畸形文件设有上限：嵌套
 深度 256，解压后最多 256 MiB。只实现读取；`saveDataPack`、
-`makeDataPackDigest`、`makeDataPackThumb` 未实现，游戏在其缺失时使用自身存档格式。
+`makeDataPackDigest`、`makeDataPackThumb` 未实现；Marco & The Galaxy Dragon 的脚本先检查 `saveDataPack` 是否存在，不存在时照常写 `.ksd` 存档。
 
 ## AlphaMovie
 

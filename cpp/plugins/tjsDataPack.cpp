@@ -4,7 +4,8 @@
 // PackinOne.dll. Its file format ("TJS/4s0") is not published; it was
 // recovered by disassembling the original module, see
 // docs/reference/plugins.md ("tjsDataPack"). Only loading is implemented:
-// games fall back to their own save format when saveDataPack is missing.
+// Marco & The Galaxy Dragon checks that saveDataPack exists before saving
+// with it, and saves its usual .ksd files without it.
 //
 // Layout: 16-byte header ("TJS/", compression char, "s0\0", salt, cipher
 // kind, IV length), optional IV bytes, then the body. The body is XORed with
