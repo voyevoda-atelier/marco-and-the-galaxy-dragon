@@ -40,7 +40,7 @@ tells how that fork came about.
 
 On 10 December 2026 the game was started with the Fate app, on an emulator,
 with the engine unchanged. krkr2 opened the archives and ran the compiled
-scripts as they were: about two hundred of the game's system scripts ran
+scripts as they were: more than a hundred of the game's system scripts ran
 before it stopped in the game's `WIN32DialogEX` class, which builds on a
 `WIN32Dialog` class that in krkr2 only had `messageBox`. Behind it waited a
 compatibility layer that builds a debug console out of Windows dialogs.

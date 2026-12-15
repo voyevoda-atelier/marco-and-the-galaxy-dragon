@@ -90,7 +90,7 @@ in simplified Chinese, because the app gives the game the same name,
 The game, as Steam ships it, is a Kirikiri Z executable, eleven unencrypted
 archives, compiled TJS2 scripts, scenarios in the PSB format, 27 plugin DLLs
 and two Unity minigames. krkr2 could already read the archives and run the
-compiled scripts: on a first try, about two hundred of the game's scripts
+compiled scripts: on a first try, more than a hundred of the game's scripts
 ran before it stopped on a Windows dialog class. What
 followed, told in [the engine](docs/port/engine.md):
 

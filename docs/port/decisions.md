@@ -18,7 +18,7 @@ and apply here too.
   engines other than krkr2 were weighed for this game is not recorded.
 - **Choice**: the first path, on the krkr2 fork already used for the Fate
   games.
-- **Why**: on a first try krkr2 opened the game's archives and ran about two
+- **Why**: on a first try krkr2 opened the game's archives and ran more than a
   hundred of its compiled scripts unchanged before stopping on a Windows
   dialog class; what was missing were plugins, start-up options and two
   video defects, not an engine (see [the engine](engine.md#the-first-try)).
