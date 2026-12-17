@@ -11,7 +11,6 @@
 #if KRKR2_USE_COCOS_UI
 #include "ui/MainFileSelectorForm.h"
 #endif
-#include "ConfigManager/GlobalConfigManager.h"
 #include "ConfigManager/PreferenceDefaults.h"
 #include "ConfigManager/LocaleConfigManager.h"
 
@@ -57,21 +56,6 @@
     if(PackageEndsWith(".marco"))
         return "MarcoGalaxyDragon";
     return "FateStayNight";
-}
-
-// Preferences whose default differs for one game. To be called before
-// TVPInitializeRuntimePreferences(), which fills in the common defaults; a
-// value already saved, or set in the game folder's Kirikiroid2Preference.xml,
-// still wins.
-[[maybe_unused]] static void ApplyDedicatedGamePreferences() {
-    // The 30 fps limiter sleeps without following the display, and the uneven
-    // motion made Marco & The Galaxy Dragon unpleasant to read. At 60 fps the
-    // limiter is bypassed and the display sets the pace.
-    if(PackageEndsWith(".marco")) {
-        auto *config = GlobalConfigManager::GetInstance();
-        if(!config->IsValueExist("fps_limit"))
-            config->SetValueInt("fps_limit", 60);
-    }
 }
 
 // Kirikiri Z executables carry default options in a text resource, which
@@ -178,7 +162,7 @@ bool TVPAppDelegate::applicationDidFinishLaunching() {
     director->setDisplayStats(false);
 
     // set FPS. the default value is 1.0/60 if you don't call this
-    director->setAnimationInterval(1.0f / 30);
+    director->setAnimationInterval(1.0f / 60);
 
     // initialize something
     LocaleConfigManager::GetInstance()->Initialize(TVPGetCurrentLanguage());
@@ -191,7 +175,6 @@ bool TVPAppDelegate::applicationDidFinishLaunching() {
     scene->scheduleOnce(
         [](float dt) {
             TVPMainScene::GetInstance()->unschedule("launch");
-            ApplyDedicatedGamePreferences();
             TVPInitializeRuntimePreferences();
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) ||                               \
     (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) ||                                 \
