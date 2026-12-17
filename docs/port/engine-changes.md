@@ -31,7 +31,8 @@ game built on wamsoft's KAGEX scripts.
 10. [The WMV seek crash](#the-wmv-seek-crash)
 11. [`Layer.modulate`](#layermodulate)
 12. [Text renderer: alignment and font size](#text-renderer-alignment-and-font-size)
-13. [Launcher icon](#launcher-icon)
+13. [60 frames per second](#60-frames-per-second)
+14. [Launcher icon](#launcher-icon)
 
 ---
 
@@ -280,6 +281,28 @@ Commits `486364a`, `33b2451`.
   use, and vertical text). The plugin still reads some other style keys
   under other names than the original (colours, line spacing, ruby sizes).
   The Fate games do not use this plugin.
+
+## 60 frames per second
+
+Commit `d91cdd4`.
+
+- **Symptom**: on the phone, the game looked as if it ran slightly under 30
+  frames per second, and the uneven motion made reading unpleasant.
+- **Cause**: the Fate port limits the engine to 30 frames per second to save
+  power. Above 1/60 s per frame, cocos2d-x keeps that pace with
+  `Thread.sleep` (`Cocos2dxRenderer.java`), which does not follow the
+  display: on the emulator, 28.8 to 29.5 pictures per second, each
+  shown for two refreshes, sometimes three or one.
+- **Fix**: the `marco` flavor defaults to `fps_limit` 60. The sleep is then
+  skipped and the display sets the pace. The other flavors keep 30. A
+  `Kirikiroid2Preference.xml` next to `data.xp3` still overrides it.
+- **Files**: `cpp/core/environ/cocos2d/AppDelegate.cpp`.
+- **Checked**: on the phone, with `fps_limit` set to 60 by that file and the
+  earlier app: the player found it much better, and the last four of six
+  two-second samples showed one new picture at every refresh (60.0 per
+  second). The battery stayed at about 29.5 °C over four minutes. On the
+  emulator, the new app runs the title screen at 60 without the file, and
+  goes back to the 30 limit with a file asking for it.
 
 ## Launcher icon
 

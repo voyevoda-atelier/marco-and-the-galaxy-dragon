@@ -176,10 +176,14 @@ screen, without script errors except where said:
 
 **On the phone** (a foldable Android phone, Android 17, arm64): the game
 was launched and no defect was noticed in the picture, the sound or the
-subtitles. How far it went is not recorded; load and temperature were not
-measured. The app on the phone was built before the two engine commits
-of 15 December (a text renderer correction and a comment, see
-[engine changes](../engine-changes.md#text-renderer-alignment-and-font-size)).
+subtitles. How far it went is not recorded. On 17 December the player
+found the motion uneven; with the limit raised to 60 frames per second it
+was much better, and measured at 60.0
+([engine changes](../engine-changes.md#60-frames-per-second)). The app on
+the phone was built before the engine commits of 15 December (a text
+renderer correction and a comment, see
+[engine changes](../engine-changes.md#text-renderer-alignment-and-font-size))
+and of 17 December (60 by default; the limit was raised with a file).
 
 **Not checked**: the whole story from start to finish, on any device; the
 APK built from a fresh clone of this repository on 15 December, which has
