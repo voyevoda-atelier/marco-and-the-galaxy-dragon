@@ -284,19 +284,20 @@ Commits `486364a`, `33b2451`.
 
 ## 60 frames per second
 
-Commit `d91cdd4`.
+Commits `d91cdd4`, `7dd4399`.
 
 - **Symptom**: on the phone, the game looked as if it ran slightly under 30
   frames per second, and the uneven motion made reading unpleasant.
-- **Cause**: the Fate port limits the engine to 30 frames per second to save
+- **Cause**: the Fate port limited the engine to 30 frames per second to save
   power. Above 1/60 s per frame, cocos2d-x keeps that pace with
   `Thread.sleep` (`Cocos2dxRenderer.java`), which does not follow the
   display: on the emulator, 28.8 to 29.5 pictures per second, each
   shown for two refreshes, sometimes three or one.
-- **Fix**: the `marco` flavor defaults to `fps_limit` 60. The sleep is then
-  skipped and the display sets the pace. The other flavors keep 30. A
+- **Fix**: `fps_limit` defaults to 60, first in the `marco` flavor, then in
+  all of them. The sleep is then skipped and the display sets the pace. A
   `Kirikiroid2Preference.xml` next to `data.xp3` still overrides it.
-- **Files**: `cpp/core/environ/cocos2d/AppDelegate.cpp`.
+- **Files**: `cpp/core/environ/ConfigManager/PreferenceDefaults.inc`,
+  `cpp/core/environ/cocos2d/AppDelegate.cpp`, `cpp/core/environ/cocos2d/MainScene.cpp`.
 - **Checked**: on the phone, with `fps_limit` set to 60 by that file and the
   earlier app: the player found it much better, and the last four of six
   two-second samples showed one new picture at every refresh (60.0 per

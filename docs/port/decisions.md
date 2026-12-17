@@ -107,15 +107,15 @@ and apply here too.
 - **Why**: no visible effect for the player, and less untested code.
 - **Consequences**: another KAGEX game may need them.
 
-## 60 frames per second for this game
+## 60 frames per second
 
-- **Context**: the Fate port runs at 30 frames per second to keep the phone
+- **Context**: the Fate port ran at 30 frames per second to keep the phone
   cool. In this game the player found the motion uneven and tiring.
 - **Options**: pace the 30 frames per second limit on the display; or run at
   60, where the limiter is not used.
-- **Choice**: 60 by default, for this flavor only.
-- **Why**: it needs no change to the rendering loop shared with the Fate
-  games, and the player confirmed the result on the phone.
+- **Choice**: 60 by default, for this game first, then for every flavor.
+- **Why**: it needs no change to the rendering loop, and the player
+  confirmed the result on the phone.
 - **Consequences**: more work for the processor (up to about 1.25 cores seen
   while playing). The limit can be lowered again with a file, see
   [getting started](getting-started.md#troubleshooting).
